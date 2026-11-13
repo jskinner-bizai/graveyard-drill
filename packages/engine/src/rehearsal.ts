@@ -1,0 +1,104 @@
+// rehearsal.ts — deterministic rehearsal engine.
+// Synchronous, pure, no side effects, never throws for valid input.
+
+import type {
+  BlockedAt,
+  Dependency,
+  Scenario,
+  Step,
+  Trace,
+  TraceEntry,
+} from "./model.js";
+
+/** Returns true if the dependency is satisfied by the scenario. */
+function isSatisfied(dep: Dependency, scenario: Scenario): boolean {
+  if (dep.kind === "resource") {
+    return scenario.availableResources.includes(dep.name);
+  }
+  return scenario.confirmedAssumptions.includes(dep.name);
+}
+
+/**
+ * Run a deterministic rehearsal of the given steps against the scenario.
+ * The revisionId is passed through verbatim to the returned Trace.
+ * Never throws; a blocked step is a normal result.
+ */
+export function runRehearsal(
+  steps: Step[],
+  scenario: Scenario,
+  revisionId: string,
+): Trace {
+  const entries: TraceEntry[] = [];
+
+  for (const step of steps) {
+    const satisfied = step.requiredDependencies.filter((d) =>
+      isSatisfied(d, scenario),
+    );
+    const missing = step.requiredDependencies.filter(
+      (d) => !isSatisfied(d, scenario),
+    );
+
+    // Emit entries for satisfied dependencies first
+    for (const dep of satisfied) {
+      if (dep.kind === "assumption") {
+        entries.push({
+          label: "Assumed",
+          stepId: step.id,
+          stepTitle: step.title,
+          dependencyName: dep.name,
+          dependencyKind: dep.kind,
+        });
+      } else {
+        entries.push({
+          label: "Observed",
+          stepId: step.id,
+          stepTitle: step.title,
+          dependencyName: dep.name,
+          dependencyKind: dep.kind,
+        });
+      }
+    }
+
+    if (missing.length > 0) {
+      // Emit Unresolved entries for each missing dependency
+      for (const m of missing) {
+        entries.push({
+          label: "Unresolved",
+          stepId: step.id,
+          stepTitle: step.title,
+          dependencyName: m.name,
+          dependencyKind: m.kind,
+        });
+      }
+
+      const blockedAt: BlockedAt = {
+        stepId: step.id,
+        sourceLines: step.sourceLines,
+        missingDependencies: missing,
+      };
+
+      return {
+        revisionId,
+        scenarioName: scenario.name,
+        outcome: "blocked",
+        entries,
+        blockedAt,
+      };
+    }
+
+    // All deps satisfied — step is simulated
+    entries.push({
+      label: "Simulated",
+      stepId: step.id,
+      stepTitle: step.title,
+    });
+  }
+
+  return {
+    revisionId,
+    scenarioName: scenario.name,
+    outcome: "completed",
+    entries,
+    blockedAt: null,
+  };
+}
