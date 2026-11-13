@@ -1,0 +1,352 @@
+# Web Rehearsal: Requirements
+
+Scope: `apps/web` only. A Vite + React + TypeScript (strict) single-page application
+that depends on `@graveyard-drill/engine` and gives one person the whole rehearsal
+loop in the browser. No backend, no accounts, no network requests at runtime, no model
+calls, no analytics, no CDN fonts or external scripts. Nothing in the app ever executes
+a command; runbook commands are always shown as inert text.
+
+The engine public API (`packages/engine`) is not changed by this feature.
+
+---
+
+## User Stories and EARS Acceptance Criteria
+
+---
+
+### US-W1 Import a runbook
+
+As a user, I want to paste Markdown into a text area or load one of the bundled
+fixture runbooks so that I have a document with stable line numbers and a revision id
+before I do anything else.
+
+**US-W1.1** When the import screen is shown, the app SHALL display a text area
+where the user can type or paste any Markdown text.
+
+**US-W1.2** When the import screen is shown, the app SHALL display two buttons, one
+labelled "Load cache-flush-drill" and one labelled "Load db-failover-drill", that each
+populate the text area with the corresponding bundled fixture text without a network
+request.
+
+**US-W1.3** When a Markdown string is submitted, the app SHALL call `parseRunbook`
+from the engine and display the resulting document alongside 1-based line numbers
+visible in the gutter at every line.
+
+**US-W1.4** When a document is displayed, the app SHALL show the `revisionId`
+returned by the parser in a visible location, labelled "Revision".
+
+**US-W1.5** When the document is displayed, the app SHALL treat every code block
+and inline code span as inert text. No command SHALL be executed, invoked, or
+highlighted as executable.
+
+**US-W1.6** When the document is displayed, the app SHALL show the step count
+returned by the parser below or near the revision id.
+
+**US-W1.7** When the app is first loaded with no prior state, it SHALL present the
+import screen and not any later stage.
+
+---
+
+### US-W2 Review proposed steps and dependencies
+
+As a user, I want to see the steps the parser found and the dependencies proposed from
+the document text, so that I can confirm, edit, or remove them before rehearsal.
+
+**US-W2.1** When a document is parsed, the app SHALL display each `ParsedStep` in
+document order, showing the step title, the step id, and the 1-based source line
+range.
+
+**US-W2.2** When a step is displayed, the app SHALL propose dependencies extracted
+by the dependency extractor (a pure function in `apps/web`, not in the engine). The
+extractor SHALL scan only lines of the form `Required: ` followed by one or more
+backtick-quoted names each followed by either `(resource)` or `(assumption)`. It
+SHALL record the source line number of every proposal.
+
+**US-W2.3** When the extractor proposes a dependency name, the name SHALL be a
+substring that appears literally in the step's `bodyText`. The extractor SHALL NOT
+invent names that are not present in the step text.
+
+**US-W2.4** When a proposed dependency is shown, the user SHALL be able to accept
+it (add it to the step's confirmed dependency list), remove it (discard the proposal),
+rename it (change the name string while keeping the kind), or add a new dependency by
+hand (enter a name and select resource or assumption). Rename and add-dependency are
+inline forms inside the step card, not modal dialogs.
+
+**US-W2.5** When the user accepts a dependency, the step view SHALL show it with
+its kind label ("resource" or "assumption") and the source line the proposal came from.
+
+**US-W2.6** When the review stage is shown, the app SHALL display how many steps are
+still waiting to be reviewed. The "Start scenario" button SHALL remain disabled until
+every step has been explicitly reviewed. Steps that have not been reviewed SHALL be
+indicated in the UI.
+
+**US-W2.7** When the user removes all proposals from a step and adds no manual
+dependencies, that step is included as a `Step` with an empty `requiredDependencies`
+list.
+
+**US-W2.8** When a document is parsed, each `ReviewedStep` SHALL carry a `proposals`
+array of `ProposedDependency` items produced by `extractDependencies`.
+
+**US-W2.9** When the review stage is shown, the app SHALL display an "Accept all
+proposed" button that accepts every proposal on every step and marks every step
+reviewed in one action, so that a fixture runbook can advance from import to rehearsal
+in three clicks (load fixture, accept all, run rehearsal).
+
+---
+
+### US-W3 Define a scenario
+
+As a user, I want to name the scenario and declare which resources are available and
+which assumptions I confirm, so that the engine has a fully specified `Scenario` to
+rehearse against.
+
+**US-W3.1** When the scenario stage is shown, the app SHALL list every unique
+dependency name from the reviewed `Step[]`, grouped into resources and assumptions.
+
+**US-W3.2** When a resource or assumption is shown, the user SHALL be able to toggle
+it as available (resource) or confirmed (assumption) with a checkbox or equivalent
+control.
+
+**US-W3.3** When the scenario stage is shown, the app SHALL display a text field for
+the scenario name. The name SHALL default to "unnamed scenario" if the user leaves it
+blank.
+
+**US-W3.4** When a fixture was loaded, the app SHALL pre-populate the scenario
+toggles and name from that fixture's sample scenario so that one click reaches
+rehearsal without further input.
+
+**US-W3.5** When the user has entered a scenario name and reviewed the dependency
+toggles, the app SHALL enable a "Run rehearsal" button.
+
+**US-W3.6** When the "Run rehearsal" button is clicked, the app SHALL call
+`runRehearsal` with the confirmed `Step[]`, the `Scenario`, and the current
+`revisionId`, and SHALL advance to the rehearsal view.
+
+**US-W3.7** Scenario toggles are stored by dependency name. They survive
+`RETURN_TO_IMPORT`, `RETURN_TO_REVIEW`, and a subsequent `SUBMIT_IMPORT`. A
+dependency name that is new after editing a document starts as unavailable or
+unconfirmed. Renaming a dependency in the review stage counts as removing the old name
+and adding the new one.
+
+---
+
+### US-W4 Rehearsal trace view
+
+As a user, I want to see the rehearsal trace as an ordered path of steps with each
+entry labelled, so that I can follow what the engine did and why.
+
+**US-W4.1** When the rehearsal trace is shown, the app SHALL render every
+`TraceEntry` in the order returned by the engine, each with its label
+("Observed", "Assumed", "Simulated", or "Unresolved") visible as text.
+
+**US-W4.2** When four labels appear in the trace, the app SHALL keep them visually
+and textually distinct using different visual treatments. The distinction SHALL NOT
+rely on colour alone; each label SHALL also carry a text marker.
+
+**US-W4.3** When the trace is displayed, the app SHALL show a legend explaining
+all four labels.
+
+**US-W4.4** When a trace entry carries a dependency name and kind, the app SHALL
+show that name and kind next to the entry.
+
+**US-W4.5** When the trace outcome is "blocked", the app SHALL make the blocked step
+visually prominent and SHALL proceed to the dead-step view automatically or via a
+clearly labelled call-to-action.
+
+**US-W4.6** When the trace outcome is "completed", the app SHALL show a message
+stating that all steps completed. The message SHALL NOT claim that the runbook is
+production-safe.
+
+**US-W4.7** When the rehearsal view is shown, a live region SHALL announce the
+outcome ("Rehearsal blocked at step X. See dead step details." or "Rehearsal
+completed. All steps passed.") to screen readers as soon as the result is available.
+
+**US-W4.8** When the rehearsal view is shown, a "Replay" action SHALL be available
+that reruns the current scenario against the current document and reviewed steps in
+one click, without returning to an earlier stage.
+
+---
+
+### US-W5 Dead step view
+
+As a user, when rehearsal stops, I want to see the blocked step, the exact source
+passage with highlighted line numbers, and each missing dependency with its kind, so
+that I know precisely what to fix.
+
+**US-W5.1** When the outcome is "blocked", the app SHALL show a dedicated dead-step
+panel containing: the step title, the step id, and the source line range from
+`blockedAt`.
+
+**US-W5.2** When the dead-step panel is shown, the app SHALL display the exact
+source passage from the document, with the lines covered by `blockedAt.sourceLines`
+highlighted or otherwise distinguished from the surrounding text. Line numbers SHALL
+be visible.
+
+**US-W5.3** When the dead-step panel is shown, the app SHALL list every entry in
+`blockedAt.missingDependencies`, each showing the dependency name and kind label
+("resource" or "assumption").
+
+**US-W5.4** When each missing dependency is shown, it SHALL be visually and
+textually distinguishable from satisfied dependencies in the trace. The distinction
+SHALL NOT rely on colour alone.
+
+**US-W5.5** When the dead-step panel is shown, an "Edit runbook" action SHALL be
+available that returns the user to the import stage with the current document text
+pre-filled for editing, without discarding the current trace from history.
+
+**US-W5.6** When the dead-step panel is shown, an "Edit dependencies" action SHALL
+be available that returns the user to the step-review stage so that the user can add
+or change dependency declarations, without discarding the current trace from history.
+
+**US-W5.7** When the dead-step panel is shown, a "Replay" action SHALL be available
+that reruns the current scenario against the current document and reviewed steps in
+one click, without returning to an earlier stage.
+
+**US-W5.8** Steps that come after the blocked step are in the state "not reached".
+They are dimmed and labelled "Not reached" in the trace. They are not labelled
+"ghost". Ghost means only: a missing dependency.
+
+---
+
+### US-W6 Correct and replay
+
+As a user, when I edit the runbook or the reviewed dependencies, I want to replay the
+same scenario against the new state, and I want all previous runs to remain accessible.
+
+**US-W6.1** When the user submits edited runbook text that differs from the previous
+text, the app SHALL call `parseRunbook` on the new text, producing a new `revisionId`
+that differs from the previous one because the document hash has changed.
+
+**US-W6.2** When the user completes any new rehearsal, the app SHALL append a new run
+entry to the history list regardless of whether the revision id changed. Editing only
+the dependencies or the scenario keeps the same revision id but still produces a new
+run entry.
+
+**US-W6.3** History is an append-only list. Each entry has a run number starting at
+1. When the user selects a prior run, the app SHALL display that run's own document
+snapshot and its own highlighted source passage, never the current text.
+
+**US-W6.4** When the user selects a prior run from the history list, the app SHALL
+display that run's outcome, entries, and blocked-at information exactly as recorded.
+The displayed data SHALL come from the stored entry, not from re-running the engine.
+
+**US-W6.5** When a prior run is displayed, the app SHALL show a label indicating
+that it is a historical run and not the current one.
+
+**US-W6.6** When the history list is shown, entries SHALL be shown in reverse run
+order (most recent first).
+
+---
+
+### US-W7 Export report
+
+As a user, I want to export the rehearsal report as a downloadable plain-text file and
+copy it to the clipboard, so that I can share or archive the outcome without a backend.
+
+**US-W7.1** When a trace is available, the app SHALL show an "Export report" button
+that calls `generateReport` with the current trace and metadata and triggers a browser
+file download of the resulting string as a `.txt` file, using a `Blob` with MIME type
+`text/plain`.
+
+**US-W7.2** When the report is exported, the filename SHALL include the scenario
+name and revision id so that multiple exports from the same session are distinct.
+
+**US-W7.3** When a trace is available, the app SHALL show a "Copy report" button
+that writes the report string to the clipboard using the Clipboard API.
+
+**US-W7.4** When the report is exported or copied, the disclaimer stating that a
+passing rehearsal does not mean production is safe SHALL be present in the report
+text. This requirement mirrors US-6.6 from the engine spec.
+
+**US-W7.5** When the report action completes, the app SHALL show a brief status
+message ("Copied." or "Downloaded.") that disappears after a short delay.
+
+---
+
+### US-W8 Lantern and next-action guidance
+
+As a user, I want a clear visual cue telling me what to do next so that I never have
+to guess which control to operate.
+
+**US-W8.1** When the app is in any stage, exactly one action SHALL carry the lantern
+marker: the single most important action the user can take from the current state.
+
+**US-W8.2** When the lantern moves to a new action, the previous action SHALL lose
+the lantern marker.
+
+**US-W8.3** When the lantern is shown, it SHALL be conveyed by both a visual
+treatment and an accessible text label (aria-label "Next action") so that it is
+not communicated by colour or shape alone.
+
+**US-W8.4** When no meaningful next action exists (the report has been exported and
+no editing is planned), the lantern SHALL rest on "Edit runbook" as a safe fallback.
+
+**US-W8.5** The lantern target is derived only through `selectLanternTarget`. It is
+never stored in `SessionState`. This prevents the stored target from drifting out of
+sync with the actual state.
+
+---
+
+### US-W9 Accessibility and quality
+
+As a user with assistive technology or non-standard display, I want the app to be
+fully operable, legible, and comprehensible without depending on colour, motion, or
+large screens.
+
+**US-W9.1** When the app is used with a keyboard only, every interactive element
+SHALL be reachable in a logical tab order and SHALL show a visible focus ring. No
+element SHALL trap keyboard focus.
+
+**US-W9.2** When any text is rendered, it SHALL meet WCAG 2.1 Level AA minimum
+contrast ratio: 4.5:1 for normal text, 3:1 for large text (18 pt or 14 pt bold).
+
+**US-W9.3** When the user's operating system has `prefers-reduced-motion: reduce`
+active, all CSS animations and transitions (including the ghost drift and thread
+flicker effects) SHALL be disabled or replaced with instant cuts.
+
+**US-W9.4** When the rehearsal outcome changes, a WAI-ARIA live region SHALL
+announce the outcome text to screen readers without requiring user action.
+
+**US-W9.5** When the layout is rendered at 360px viewport width, all content and
+controls SHALL be visible and operable without horizontal scrolling.
+
+**US-W9.6** When the layout is rendered at any width from 360px to 1920px, the
+layout SHALL adapt without clipping interactive elements or truncating labels.
+
+**US-W9.7** When CSS is loaded, the app SHALL use system font stacks only. No
+web font requests SHALL be made.
+
+**US-W9.8** When a visual state is communicated (blocked, completed, ghost, lantern,
+satisfied, not reached), it SHALL also be communicated by text visible to a screen
+reader. No state SHALL be carried by colour alone.
+
+**US-W9.9** When CSS token values are defined, the contrast ratios between every
+foreground and background pair SHALL be verified by an automated test using the WCAG
+formula. The test SHALL live in `apps/web/tests` and SHALL run as part of `npm test`.
+
+---
+
+### US-W10 Build and workspace integration
+
+As a developer, I want `apps/web` to integrate cleanly with the existing npm workspace
+so that the standard root scripts work without extra steps.
+
+**US-W10.1** When `npm run dev -w apps/web` is run, a local development server
+SHALL start serving the app.
+
+**US-W10.2** When `npm run build` is run from the workspace root, it SHALL run
+`tsc --noEmit` and then `vite build` in `apps/web`, and SHALL exit 0 on a valid
+codebase.
+
+**US-W10.3** When `npm run typecheck` is run from the workspace root, it SHALL run
+the `typecheck` script in `apps/web`, and SHALL exit 0 on a valid codebase.
+
+**US-W10.4** When `npm test` is run from the workspace root, it SHALL run the `test`
+script in `apps/web` via Vitest.
+
+**US-W10.5** When `vite build` runs, the output SHALL use a relative base path
+(`./`) so the built files can be served from any subdirectory.
+
+**US-W10.6** When the app is built, it SHALL import the two fixture files as raw
+text at build time using Vite's `?raw` import suffix, with no network request at
+runtime.

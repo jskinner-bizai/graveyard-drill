@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "paths": {
+      "@graveyard-drill/engine": ["../../packages/engine/src/index.ts"]
+    }
+  },
+  "include": ["src", "tests"]
+}

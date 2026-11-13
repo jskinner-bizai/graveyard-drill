@@ -1,4 +1,4 @@
-# Rehearsal Engine — Design
+# Rehearsal Engine: Design
 
 Scope: `packages/engine/src/`. Pure TypeScript, strict mode. No DOM, no network, no I/O.
 
@@ -9,17 +9,17 @@ Scope: `packages/engine/src/`. Pure TypeScript, strict mode. No DOM, no network,
 ```
 packages/engine/
   src/
-    parser.ts       — parse Markdown text into ParsedRunbook
-    model.ts        — all shared types (re-exported as the public surface)
-    rehearsal.ts    — runRehearsal pure function
-    report.ts       — generateReport pure function
-    hash.ts         — revisionId hashing utility
-  src/index.ts      — barrel export
+    parser.ts       : parse Markdown text into ParsedRunbook
+    model.ts        : all shared types (re-exported as the public surface)
+    rehearsal.ts    : runRehearsal pure function
+    report.ts       : generateReport pure function
+    hash.ts         : revisionId hashing utility
+  src/index.ts      : barrel export
   tests/
     parser.test.ts
     rehearsal.test.ts
     report.test.ts
-    properties.test.ts   — fast-check property tests
+    properties.test.ts   : fast-check property tests
 ```
 
 ---
@@ -27,16 +27,14 @@ packages/engine/
 ## Types (`model.ts`)
 
 ```ts
-// ── Source location ──────────────────────────────────────────────────────────
-
-/** 1-based, inclusive on both ends. */
+// Source location
+// 1-based, inclusive on both ends.
 export interface SourceRange {
   startLine: number;
   endLine: number;
 }
 
-// ── Dependency ───────────────────────────────────────────────────────────────
-
+// Dependency
 export type DependencyKind = "resource" | "assumption";
 
 export interface Dependency {
@@ -44,9 +42,8 @@ export interface Dependency {
   kind: DependencyKind;
 }
 
-// ── Step ─────────────────────────────────────────────────────────────────────
-
-/** A step as it comes out of the parser. */
+// Step
+// A step as it comes out of the parser.
 export interface ParsedStep {
   id: string;             // "step-<startLine>", stable per revision
   title: string;          // extracted heading or list item text
@@ -54,7 +51,7 @@ export interface ParsedStep {
   bodyText: string;       // raw Markdown prose, never executed
 }
 
-/** A step once the user has reviewed and confirmed its dependencies. */
+// A step once the user has reviewed and confirmed its dependencies.
 export interface Step {
   id: string;
   title: string;
@@ -62,28 +59,23 @@ export interface Step {
   requiredDependencies: Dependency[];
 }
 
-// ── Runbook ───────────────────────────────────────────────────────────────────
-
+// Runbook
 export interface ParsedRunbook {
   revisionId: string;     // deterministic hash of raw document text
   steps: ParsedStep[];
 }
 
-// ── Scenario ─────────────────────────────────────────────────────────────────
-
+// Scenario
 export interface Scenario {
   name: string;
   availableResources: string[];   // names of resources that exist
   confirmedAssumptions: string[]; // names of assumptions the user vouches for
 }
 
-// ── Trace label ──────────────────────────────────────────────────────────────
-
+// Trace label
 export type TraceLabel = "Observed" | "Assumed" | "Simulated" | "Unresolved";
 
-// ── Trace entry ──────────────────────────────────────────────────────────────
-
-/** One event in the rehearsal timeline. */
+// Trace entry: one event in the rehearsal timeline.
 export interface TraceEntry {
   label: TraceLabel;
   stepId: string;
@@ -92,16 +84,14 @@ export interface TraceEntry {
   dependencyKind?: DependencyKind;
 }
 
-// ── Blocked location ─────────────────────────────────────────────────────────
-
+// Blocked location
 export interface BlockedAt {
   stepId: string;
   sourceLines: SourceRange;
   missingDependencies: Dependency[];
 }
 
-// ── Trace ────────────────────────────────────────────────────────────────────
-
+// Trace
 export type TraceOutcome = "completed" | "blocked";
 
 export interface Trace {
@@ -112,8 +102,7 @@ export interface Trace {
   blockedAt: BlockedAt | null;  // null iff outcome === "completed"
 }
 
-// ── Report metadata ──────────────────────────────────────────────────────────
-
+// Report metadata
 export interface ReportMetadata {
   runbookTitle: string;
   scenarioName: string;
@@ -123,7 +112,7 @@ export interface ReportMetadata {
 
 ---
 
-## `hash.ts` — revision id
+## `hash.ts`: revision id
 
 ```ts
 // Pure, deterministic, no I/O.
@@ -142,18 +131,39 @@ Design note: SHA-256 gives collision resistance sufficient for the product's pur
 
 ---
 
-## `parser.ts` — Markdown parser
+## `parser.ts`: Markdown parser
 
 ### Algorithm
 
-1. Split the document into lines (preserve empty lines for line numbers).
-2. Identify step boundaries: a step starts at any ATX heading (`##` or `###`) or
-   top-level ordered/unordered list item. Nested list items belong to the enclosing step.
-3. Each step spans from its start line to the line before the next step (or end of file).
-4. Assign `id = "step-" + startLine`.
-5. Extract `title` from the heading text or list item text.
-6. `bodyText` is the raw text of the step's lines joined with newlines.
-7. Call `computeRevisionIdSync` on the full original text to set `revisionId`.
+1. Compute `revisionId = computeRevisionIdSync(text)` from the original text before
+   any normalisation.
+2. Split the document into lines on CRLF, lone CR, or LF (in that order of
+   precedence). Every resulting line carries no trailing carriage return. This means
+   CRLF, CR-only, and LF documents produce the same line array for the same logical
+   content.
+3. Track fence state as a cursor scans lines:
+   - A line opens a fence when its first non-whitespace content (up to three leading
+     spaces) is three or more backticks or three or more tildes.
+   - The fence closes on the next line that starts with the same fence character
+     repeated at least as many times and nothing else but optional trailing spaces.
+   - An unclosed fence runs to end of document.
+   - Lines inside a fence are skipped for step detection (but are retained in
+     bodyText verbatim).
+4. Outside a fence, identify step boundaries: a step starts at any ATX heading
+   (`##` or `###`) or a top-level (not indented) ordered or unordered list item.
+   Nested and indented list items belong to the enclosing step.
+5. Each step spans from its start line to the line before the next step (or end of
+   file).
+6. Assign `id = "step-" + startLine`.
+7. Extract `title` from the heading text or list item text.
+8. `bodyText` is the raw text of the step's lines joined with LF.
+
+### Line ending note
+
+The `revisionId` is a hash of the exact text passed in. A CRLF document and its LF
+twin produce the same step ids, titles, and source line ranges, but different revision
+ids. This is intentional: the revision id tracks the document as stored, not the
+normalised content.
 
 ### Signature
 
@@ -165,7 +175,7 @@ No async, no I/O. The input is the full raw Markdown string.
 
 ---
 
-## `rehearsal.ts` — deterministic engine
+## `rehearsal.ts`: deterministic engine
 
 ### Signature
 
@@ -180,15 +190,15 @@ export function runRehearsal(
 ### Algorithm
 
 ```
-entries ← []
+entries = []
 for each step in steps (in order):
-  missing ← step.requiredDependencies
+  missing = step.requiredDependencies
                .filter(d => not satisfied by scenario)
 
   for each dep in step.requiredDependencies (satisfied deps only):
-    if dep.kind === "assumption" and dep.name ∈ scenario.confirmedAssumptions:
+    if dep.kind === "assumption" and dep.name in scenario.confirmedAssumptions:
       entries.push({ label: "Assumed", stepId, stepTitle, dependencyName, dependencyKind })
-    if dep.kind === "resource" and dep.name ∈ scenario.availableResources:
+    if dep.kind === "resource" and dep.name in scenario.availableResources:
       entries.push({ label: "Observed", stepId, stepTitle, dependencyName, dependencyKind })
 
   if missing.length > 0:
@@ -212,7 +222,7 @@ Key properties enforced by the algorithm:
 
 ---
 
-## `report.ts` — plain-text report
+## `report.ts`: plain-text report
 
 ### Signature
 
@@ -223,8 +233,8 @@ export function generateReport(trace: Trace, meta: ReportMetadata): string;
 ### Output structure
 
 ```
-Graveyard Drill — Rehearsal Report
-===================================
+Graveyard Drill -- Rehearsal Report
+====================================
 Runbook : <runbookTitle>
 Scenario: <scenarioName>
 Revision: <revisionId>
@@ -241,7 +251,7 @@ Steps   : <totalSteps>
 
 Step    : step-9
 Title   : Restart service
-Lines   : 42–47
+Lines   : 42-47
 Missing :
   - systemd-available (resource)
 
@@ -268,22 +278,22 @@ The disclaimer is always present.
 
 ```
 Raw Markdown text
-       │
-       ▼
+       |
+       v
   parseRunbook(text)
-       │  returns ParsedRunbook { revisionId, steps: ParsedStep[] }
-       │
-       ▼  (user reviews, confirms, attaches dependencies)
+       |  returns ParsedRunbook { revisionId, steps: ParsedStep[] }
+       |
+       v  (user reviews, confirms, attaches dependencies)
   Step[]  +  Scenario  +  revisionId
-       │
-       ▼
+       |
+       v
   runRehearsal(steps, scenario, revisionId)
-       │  returns Trace { revisionId, entries, blockedAt, outcome }
-       │
-       ▼
+       |  returns Trace { revisionId, entries, blockedAt, outcome }
+       |
+       v
   generateReport(trace, meta)
-       │  returns string
-       ▼
+       |  returns string
+       v
   plain-text report
 ```
 
@@ -298,73 +308,114 @@ again. The old `Trace` object is untouched.
 These are the properties that property-based tests in `properties.test.ts` must cover.
 
 ### P-1 Determinism
-> For any (steps, scenario, revisionId), `runRehearsal` returns a structurally equal
-> `Trace` on every call.
+
+For any (steps, scenario, revisionId), `runRehearsal` returns a structurally equal
+`Trace` on every call.
 
 ```
-∀ input . runRehearsal(input) deepEqual runRehearsal(input)
+for all input . runRehearsal(input) deepEqual runRehearsal(input)
 ```
 
 ### P-2 Revision binding
-> The `revisionId` on the returned `Trace` equals the `revisionId` passed in.
+
+The `revisionId` on the returned `Trace` equals the `revisionId` passed in.
 
 ```
-∀ (steps, scenario, rid) . runRehearsal(steps, scenario, rid).revisionId === rid
+for all (steps, scenario, rid) . runRehearsal(steps, scenario, rid).revisionId === rid
 ```
 
 ### P-3 No transition without satisfied dependencies
-> Every `Simulated` entry in the trace corresponds to a step whose
-> `requiredDependencies` are all satisfied by the scenario.
+
+Every `Simulated` entry in the trace corresponds to a step whose
+`requiredDependencies` are all satisfied by the scenario.
 
 ```
-∀ trace, entry where entry.label === "Simulated" .
+for all trace, entry where entry.label === "Simulated" .
   let step = steps.find(s => s.id === entry.stepId)
   step.requiredDependencies.every(d => satisfiedBy(d, scenario))
 ```
 
 ### P-4 Blocked outcome iff missing dependency exists
-> The trace outcome is `"blocked"` if and only if `blockedAt` is non-null.
+
+The trace outcome is `"blocked"` if and only if `blockedAt` is non-null.
 
 ```
-∀ trace . (trace.outcome === "blocked") ↔ (trace.blockedAt !== null)
+for all trace . (trace.outcome === "blocked") iff (trace.blockedAt !== null)
 ```
 
 ### P-5 Prefix preservation on block
-> When the outcome is `"blocked"`, the entries that appear before the first
-> `"Unresolved"` entry are identical to those that would appear if the blocked step
-> were removed from the step list and rehearsal continued (i.e., earlier steps'
-> entries are unaffected).
+
+When the outcome is `"blocked"`, the entries that appear before the first
+`"Unresolved"` entry are identical to those that would appear if the blocked step
+were removed from the step list and rehearsal continued (i.e., earlier steps'
+entries are unaffected).
 
 ### P-6 Revision id stability
-> `parseRunbook(text).revisionId` is the same on every call with the same `text`.
+
+`parseRunbook(text).revisionId` is the same on every call with the same `text`.
 
 ```
-∀ text . parseRunbook(text).revisionId === parseRunbook(text).revisionId
+for all text . parseRunbook(text).revisionId === parseRunbook(text).revisionId
 ```
 
 ### P-7 Revision id sensitivity
-> `parseRunbook(text1).revisionId !== parseRunbook(text2).revisionId`
-> whenever `text1 !== text2`.
+
+`parseRunbook(text1).revisionId !== parseRunbook(text2).revisionId`
+whenever `text1 !== text2`.
 
 (Tested with arbitrary string pairs that differ in at least one character.)
 
 ### P-8 Step id stability
-> `parseRunbook(text).steps[i].id` equals `"step-" + steps[i].sourceLines.startLine`
-> for every step index `i`.
+
+`parseRunbook(text).steps[i].id` equals `"step-" + steps[i].sourceLines.startLine`
+for every step index `i`.
 
 ### P-9 Completed trace has no Unresolved entries
-> When outcome is `"completed"`, no entry in `entries` has label `"Unresolved"`.
+
+When outcome is `"completed"`, no entry in `entries` has label `"Unresolved"`.
 
 ```
-∀ trace where trace.outcome === "completed" .
+for all trace where trace.outcome === "completed" .
   trace.entries.every(e => e.label !== "Unresolved")
 ```
 
 ### P-10 Report is pure
-> `generateReport(trace, meta)` returns the same string for equal inputs.
+
+`generateReport(trace, meta)` returns the same string for equal inputs.
 
 ```
-∀ (trace, meta) . generateReport(trace, meta) === generateReport(trace, meta)
+for all (trace, meta) . generateReport(trace, meta) === generateReport(trace, meta)
+```
+
+### P-11 Fence isolation
+
+For any list of step-title strings, building a document from those titles as headings
+and then inserting a fenced block containing a fake heading inside one of the steps
+must leave the total step count and every step's title unchanged.
+
+```
+for all titles (non-empty list), fenceIdx .
+  let plainDoc = titles.map(t => "## " + t + "\nbody line").join("\n")
+  let fencedDoc = same but step[fenceIdx] has a ``` block with "## fake" inside
+  parseRunbook(plainDoc).steps.length === parseRunbook(fencedDoc).steps.length
+  parseRunbook(plainDoc).steps[i].title === parseRunbook(fencedDoc).steps[i].title for all i
+```
+
+### P-12 CRLF transparency
+
+For any document made of LF-separated lines, converting every LF to CRLF produces a
+parse result with the same step ids, titles, and source line ranges. The revision ids
+differ because the raw text differs.
+
+```
+for all lfText .
+  let crlfText = lfText.replace(/\n/g, "\r\n")
+  let lfR = parseRunbook(lfText), crlfR = parseRunbook(crlfText)
+  lfR.steps.length === crlfR.steps.length
+  for all i . lfR.steps[i].id === crlfR.steps[i].id
+           && lfR.steps[i].title === crlfR.steps[i].title
+           && lfR.steps[i].sourceLines deepEqual crlfR.steps[i].sourceLines
+  if crlfText !== lfText then lfR.revisionId !== crlfR.revisionId
 ```
 
 ---
@@ -373,7 +424,7 @@ These are the properties that property-based tests in `properties.test.ts` must 
 
 - All public functions are synchronous except `computeRevisionId` (async SHA-256).
 - No `Date.now`, no `Math.random`, no `process.env` reads inside engine functions.
-- No class instances in the public API — plain objects and discriminated unions only.
+- No class instances in the public API (plain objects and discriminated unions only).
 - The engine never mutates its input arguments.
 - `TraceEntry` objects in a `Trace` are frozen after construction (deep readonly).
 - The `Trace` type is fully JSON-serialisable: no `undefined` values, no functions,

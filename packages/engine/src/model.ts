@@ -1,7 +1,9 @@
-// model.ts — all shared types for Graveyard Drill engine.
+// model.ts: all shared types for Graveyard Drill engine.
 // Re-exported as the public surface via src/index.ts.
 
-// ── Source location ───────────────────────────────────────────────────────────
+// ============================================================
+// Source location
+// ============================================================
 
 /** 1-based line numbers, inclusive on both ends. */
 export interface SourceRange {
@@ -9,7 +11,9 @@ export interface SourceRange {
   endLine: number;
 }
 
-// ── Dependency ────────────────────────────────────────────────────────────────
+// ============================================================
+// Dependency
+// ============================================================
 
 export type DependencyKind = "resource" | "assumption";
 
@@ -18,7 +22,9 @@ export interface Dependency {
   kind: DependencyKind;
 }
 
-// ── Step ──────────────────────────────────────────────────────────────────────
+// ============================================================
+// Step
+// ============================================================
 
 /** A step as it comes out of the parser. */
 export interface ParsedStep {
@@ -36,14 +42,18 @@ export interface Step {
   requiredDependencies: Dependency[];
 }
 
-// ── Runbook ───────────────────────────────────────────────────────────────────
+// ============================================================
+// Runbook
+// ============================================================
 
 export interface ParsedRunbook {
   revisionId: string;  // deterministic hash of raw document text
   steps: ParsedStep[];
 }
 
-// ── Scenario ──────────────────────────────────────────────────────────────────
+// ============================================================
+// Scenario
+// ============================================================
 
 export interface Scenario {
   name: string;
@@ -51,11 +61,15 @@ export interface Scenario {
   confirmedAssumptions: string[];  // names of assumptions the user vouches for
 }
 
-// ── Trace label ───────────────────────────────────────────────────────────────
+// ============================================================
+// Trace label
+// ============================================================
 
 export type TraceLabel = "Observed" | "Assumed" | "Simulated" | "Unresolved";
 
-// ── Trace entry ───────────────────────────────────────────────────────────────
+// ============================================================
+// Trace entry
+// ============================================================
 
 /** One event in the rehearsal timeline. */
 export interface TraceEntry {
@@ -66,7 +80,9 @@ export interface TraceEntry {
   dependencyKind?: DependencyKind;
 }
 
-// ── Blocked location ──────────────────────────────────────────────────────────
+// ============================================================
+// Blocked location
+// ============================================================
 
 export interface BlockedAt {
   stepId: string;
@@ -74,7 +90,9 @@ export interface BlockedAt {
   missingDependencies: Dependency[];
 }
 
-// ── Trace ─────────────────────────────────────────────────────────────────────
+// ============================================================
+// Trace
+// ============================================================
 
 export type TraceOutcome = "completed" | "blocked";
 
@@ -86,7 +104,9 @@ export interface Trace {
   blockedAt: BlockedAt | null;  // null iff outcome === "completed"
 }
 
-// ── Report metadata ───────────────────────────────────────────────────────────
+// ============================================================
+// Report metadata
+// ============================================================
 
 export interface ReportMetadata {
   runbookTitle: string;

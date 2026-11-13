@@ -133,4 +133,61 @@ describe("parseRunbook", () => {
     expect(runbook.steps[0]!.id).toBe("step-3");
     expect(runbook.steps[0]!.sourceLines.startLine).toBe(3);
   });
+
+  // Bug fix: fenced code block lines must never start a step
+  it("headings and list items inside a fenced code block are not steps", () => {
+    const lines = [
+      "## Restart the worker",
+      "",
+      "```yaml",
+      "## not a step, a comment in a config file",
+      "- name: also not a step",
+      "```",
+      "",
+      "## Check the queue",
+    ];
+    const text = lines.join("\n");
+    const runbook = parseRunbook(text);
+    expect(runbook.steps).toHaveLength(2);
+    expect(runbook.steps[0]!.id).toBe("step-1");
+    expect(runbook.steps[0]!.title).toBe("Restart the worker");
+    expect(runbook.steps[0]!.sourceLines.startLine).toBe(1);
+    expect(runbook.steps[0]!.sourceLines.endLine).toBe(7);
+    expect(runbook.steps[1]!.id).toBe("step-8");
+    expect(runbook.steps[1]!.title).toBe("Check the queue");
+    expect(runbook.steps[1]!.sourceLines.startLine).toBe(8);
+  });
+
+  // Bug fix: Windows CRLF line endings must produce the same steps as LF
+  it("CRLF line endings produce same step ids, titles, and source lines as LF", () => {
+    const lfText = "## One\n\nbody\n\n## Two\n";
+    const crlfText = "## One\r\n\r\nbody\r\n\r\n## Two\r\n";
+    const lfRunbook = parseRunbook(lfText);
+    const crlfRunbook = parseRunbook(crlfText);
+
+    expect(crlfRunbook.steps).toHaveLength(lfRunbook.steps.length);
+    for (let i = 0; i < lfRunbook.steps.length; i++) {
+      expect(crlfRunbook.steps[i]!.id).toBe(lfRunbook.steps[i]!.id);
+      expect(crlfRunbook.steps[i]!.title).toBe(lfRunbook.steps[i]!.title);
+      expect(crlfRunbook.steps[i]!.sourceLines).toEqual(lfRunbook.steps[i]!.sourceLines);
+    }
+    // CRLF and LF documents have different revision ids (different raw text)
+    expect(crlfRunbook.revisionId).not.toBe(lfRunbook.revisionId);
+  });
+
+  // Indented list items are not steps
+  it("indented list items (leading space or tab) are not steps", () => {
+    const text = [
+      "## Parent step",
+      "  - indented unordered item",
+      "\t- tab-indented item",
+      "  1. indented ordered item",
+      "- Top-level unordered step",
+    ].join("\n");
+    const runbook = parseRunbook(text);
+    // Only "Parent step" and "Top-level unordered step" should be steps
+    expect(runbook.steps).toHaveLength(2);
+    expect(runbook.steps[0]!.title).toBe("Parent step");
+    expect(runbook.steps[1]!.title).toBe("Top-level unordered step");
+  });
 });

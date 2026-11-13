@@ -1,4 +1,4 @@
-# Rehearsal Engine — Tasks
+# Rehearsal Engine: Tasks
 
 Scope: `packages/engine` only. All tasks are implementation tasks; no UI work.
 Reference IDs map to requirements in `requirements.md`.
@@ -9,7 +9,7 @@ Tasks are ordered so that each one compiles and its tests pass before the next b
 
 ## T-1 Scaffold the engine package
 
-**Refs:** all  
+**Refs:** all
 **Goal:** create the package skeleton so subsequent tasks have a place to land.
 
 - [x] Create `packages/engine/package.json` with `"name": "@graveyard-drill/engine"`,
@@ -25,7 +25,7 @@ Tasks are ordered so that each one compiles and its tests pass before the next b
 
 ## T-2 Types (`model.ts`)
 
-**Refs:** US-2.1, US-2.2, US-2.3, US-2.4, US-2.5  
+**Refs:** US-2.1, US-2.2, US-2.3, US-2.4, US-2.5
 **Goal:** define all shared types so every other module imports from one place.
 
 - [x] Create `packages/engine/src/model.ts` with the exact types from `design.md`:
@@ -40,21 +40,21 @@ Tasks are ordered so that each one compiles and its tests pass before the next b
 
 ## T-3 Revision id hashing (`hash.ts`)
 
-**Refs:** US-1.4, US-1.5, US-5.1, US-5.4  
+**Refs:** US-1.4, US-1.5, US-5.1, US-5.4
 **Goal:** produce a deterministic, collision-resistant revision id from raw text.
 
 - [x] Create `packages/engine/src/hash.ts`.
 - [x] Implement `computeRevisionId(text: string): Promise<string>` using
-  `globalThis.crypto.subtle.digest("SHA-256", ...)` — no imports, available in
-  Node 22 and all modern browsers. Return the first 16 bytes as lowercase hex (32
+  `globalThis.crypto.subtle.digest("SHA-256", ...)` (no imports, available in
+  Node 22 and all modern browsers). Return the first 16 bytes as lowercase hex (32
   hex characters).
 - [x] Implement `computeRevisionIdSync(text: string): string` using a djb2-style
   accumulator as a fallback. Must be deterministic and produce different values for
   different strings in the common case.
 - [x] Export both functions; re-export from `src/index.ts`.
 - [x] Write `tests/hash.test.ts`:
-  - Same text → same id (async and sync variants).
-  - Different texts → different ids for at least 20 arbitrary string pairs.
+  - Same text, same id (async and sync variants).
+  - Different texts, different ids for at least 20 arbitrary string pairs.
   - Empty string produces a valid non-empty string.
 - [x] Verify: `npm test` passes.
 
@@ -62,14 +62,14 @@ Tasks are ordered so that each one compiles and its tests pass before the next b
 
 ## T-4 Markdown parser (`parser.ts`)
 
-**Refs:** US-1.1, US-1.2, US-1.3, US-1.4, US-1.5, US-1.6  
+**Refs:** US-1.1, US-1.2, US-1.3, US-1.4, US-1.5, US-1.6
 **Goal:** turn raw Markdown into a `ParsedRunbook` with stable ids and line ranges.
 
 - [x] Create `packages/engine/src/parser.ts`.
 - [x] Implement `parseRunbook(text: string): ParsedRunbook` (synchronous).
   - Split on `\n`; treat each line as 1-based.
   - A new step starts at: an ATX heading line (`##` or `###` prefix), or a
-    top-level ordered list item (`1.`, `2.`, …) or unordered list item (`-`, `*`,
+    top-level ordered list item (`1.`, `2.`, ...) or unordered list item (`-`, `*`,
     `+`) that is not indented.
   - Each step's `sourceLines` runs from its start line to the line before the next
     step boundary (or end of document).
@@ -79,10 +79,10 @@ Tasks are ordered so that each one compiles and its tests pass before the next b
   - Call `computeRevisionIdSync(text)` for the `revisionId`.
 - [x] Export `parseRunbook`; re-export from `src/index.ts`.
 - [x] Write `tests/parser.test.ts`:
-  - Single heading → one step with correct id, title, sourceLines.
-  - Multiple headings → one step per heading, non-overlapping sourceLines.
-  - Ordered list → one step per top-level item.
-  - Mixed headings and lists → all steps captured in document order.
+  - Single heading, one step with correct id, title, sourceLines.
+  - Multiple headings, one step per heading, non-overlapping sourceLines.
+  - Ordered list, one step per top-level item.
+  - Mixed headings and lists, all steps captured in document order.
   - `revisionId` is a non-empty string.
   - Identical text parses to identical `revisionId` and step ids (stability).
   - A one-character change produces a different `revisionId` (sensitivity).
@@ -93,7 +93,7 @@ Tasks are ordered so that each one compiles and its tests pass before the next b
 
 ## T-5 Rehearsal engine (`rehearsal.ts`)
 
-**Refs:** US-3.1 – US-3.7, US-4.1 – US-4.5, US-5.2, US-5.3  
+**Refs:** US-3.1 through US-3.7, US-4.1 through US-4.5, US-5.2, US-5.3
 **Goal:** implement the deterministic step walker.
 
 - [x] Create `packages/engine/src/rehearsal.ts`.
@@ -102,15 +102,15 @@ Tasks are ordered so that each one compiles and its tests pass before the next b
 - [x] The function must be synchronous, pure, and must not mutate its arguments.
 - [x] Export `runRehearsal`; re-export from `src/index.ts`.
 - [x] Write `tests/rehearsal.test.ts`:
-  - Empty step list → `outcome: "completed"`, empty entries, `blockedAt: null`.
-  - All dependencies satisfied → all steps labelled `"Simulated"`, outcome completed.
-  - A resource dependency → `"Observed"` entry before the step's `"Simulated"` entry.
-  - An assumption dependency → `"Assumed"` entry before the step's `"Simulated"` entry.
-  - First step blocks → outcome `"blocked"`, `blockedAt` points to step 1,
+  - Empty step list, `outcome: "completed"`, empty entries, `blockedAt: null`.
+  - All dependencies satisfied, all steps labelled `"Simulated"`, outcome completed.
+  - A resource dependency, `"Observed"` entry before the step's `"Simulated"` entry.
+  - An assumption dependency, `"Assumed"` entry before the step's `"Simulated"` entry.
+  - First step blocks, outcome `"blocked"`, `blockedAt` points to step 1,
     no `"Simulated"` entries.
-  - Middle step blocks → all earlier steps are `"Simulated"`, blocked step has
+  - Middle step blocks, all earlier steps are `"Simulated"`, blocked step has
     `"Unresolved"` entries, later steps are absent from entries.
-  - Multiple missing dependencies on one step → `blockedAt.missingDependencies`
+  - Multiple missing dependencies on one step, `blockedAt.missingDependencies`
     contains all of them.
   - `trace.revisionId` equals the passed-in `revisionId`.
   - Running the same input twice returns deep-equal traces.
@@ -120,7 +120,7 @@ Tasks are ordered so that each one compiles and its tests pass before the next b
 
 ## T-6 Plain-text report (`report.ts`)
 
-**Refs:** US-6.1 – US-6.6  
+**Refs:** US-6.1 through US-6.6
 **Goal:** produce the human-readable rehearsal report.
 
 - [x] Create `packages/engine/src/report.ts`.
@@ -130,37 +130,37 @@ Tasks are ordered so that each one compiles and its tests pass before the next b
 - [x] The report MUST NOT claim that a passing rehearsal means production is safe.
 - [x] Export `generateReport`; re-export from `src/index.ts`.
 - [x] Write `tests/report.test.ts`:
-  - Completed trace → contains `revisionId`, scenario name, "All steps completed",
+  - Completed trace, contains `revisionId`, scenario name, "All steps completed",
     disclaimer, no "Blocked" section.
-  - Blocked trace → contains `blockedAt.stepId`, source line range, each missing
+  - Blocked trace, contains `blockedAt.stepId`, source line range, each missing
     dependency name and kind, disclaimer.
   - Each trace entry appears with the correct label prefix (`[Observed  ]`, etc.),
     padded to consistent width.
-  - Same input → same output (purity).
-- [ ] Verify: `npm test` passes.
+  - Same input, same output (purity).
+- [x] Verify: `npm test` passes.
 
 ---
 
 ## T-7 Property-based tests (`properties.test.ts`)
 
-**Refs:** US-3.6, US-5.1 – US-5.4; design properties P-1 through P-10  
+**Refs:** US-3.6, US-5.1 through US-5.4; design properties P-1 through P-10
 **Goal:** encode the invariants as fast-check properties so regressions are caught
 automatically.
 
 - [x] Create `packages/engine/tests/properties.test.ts` using `fast-check`.
 - [x] Implement one `fc.property` test per invariant listed in `design.md`:
-  - **P-1** Determinism: arbitrary (steps, scenario, revisionId) → two calls equal.
-  - **P-2** Revision binding: revisionId on trace matches input.
-  - **P-3** No transition without satisfied deps: every `"Simulated"` entry's step
+  - P-1 Determinism: arbitrary (steps, scenario, revisionId), two calls equal.
+  - P-2 Revision binding: revisionId on trace matches input.
+  - P-3 No transition without satisfied deps: every `"Simulated"` entry's step
     has all deps satisfied by the scenario.
-  - **P-4** Blocked ↔ blockedAt non-null.
-  - **P-5** Prefix preservation: entries before the first `"Unresolved"` are
+  - P-4 Blocked iff blockedAt non-null.
+  - P-5 Prefix preservation: entries before the first `"Unresolved"` are
     identical to what a rehearsal of only the pre-block steps would produce.
-  - **P-6** RevisionId stability: same text → same id.
-  - **P-7** RevisionId sensitivity: distinct texts → distinct ids.
-  - **P-8** Step id = `"step-" + startLine`.
-  - **P-9** Completed trace has no `"Unresolved"` entries.
-  - **P-10** Report purity: same trace + meta → same string.
+  - P-6 RevisionId stability: same text, same id.
+  - P-7 RevisionId sensitivity: distinct texts, distinct ids.
+  - P-8 Step id = `"step-" + startLine`.
+  - P-9 Completed trace has no `"Unresolved"` entries.
+  - P-10 Report purity: same trace + meta, same string.
 - [x] Define fast-check arbitraries for `Dependency`, `Step`, `Scenario`, and
   `SourceRange` as reusable helpers within the file.
 - [x] Verify: `npm test` passes with at least 100 runs per property (default fast-check
@@ -170,7 +170,7 @@ automatically.
 
 ## T-8 Fixture runbook
 
-**Refs:** US-1.6 (inert text), all  
+**Refs:** US-1.6 (inert text), all
 **Goal:** add a realistic fictional runbook to `fixtures/` for manual smoke-testing
 and to serve as the demo document in the UI later.
 
@@ -189,7 +189,7 @@ and to serve as the demo document in the UI later.
 
 ## T-9 Barrel and package validation
 
-**Refs:** all  
+**Refs:** all
 **Goal:** confirm the public API surface is complete and clean.
 
 - [x] Confirm `src/index.ts` re-exports: `parseRunbook`, `runRehearsal`,
@@ -204,12 +204,49 @@ and to serve as the demo document in the UI later.
 
 ---
 
+## T-10 Parser correctness: fenced code blocks and CRLF line endings
+
+**Refs:** US-1.7, US-1.8, P-11, P-12
+**Goal:** fix the two parser bugs found by probe, add targeted unit tests, and add
+the two new fast-check properties.
+
+- [ ] Fix `packages/engine/src/parser.ts`:
+  - Split on CRLF, lone CR, or LF (in that order) instead of `\n` only.
+  - Track fence state: a line whose first non-whitespace content (up to three leading
+    spaces) is three or more backticks or three or more tildes opens a fence. The
+    fence closes on the next line that starts with the same fence character repeated
+    at least as many times and nothing else but optional spaces. An unclosed fence
+    runs to end of document.
+  - Lines inside a fenced block are skipped for step detection.
+  - The `revisionId` is computed from the original text before normalisation, so a
+    CRLF document and its LF twin get different revision ids.
+- [ ] Add unit tests to `packages/engine/tests/parser.test.ts`:
+  - Fenced block test using the exact probe input (8 lines, fence containing a
+    heading and a list item): expect exactly 2 steps, step-1 (sourceLines 1-7) and
+    step-8.
+  - CRLF test using the exact probe input ("## One\r\n\r\nbody\r\n\r\n## Two\r\n"):
+    expect same step ids, titles, and source line ranges as the LF version; expect
+    different revision ids.
+  - Indented-list pin test: a step with indented list items below it must not split
+    those items into separate steps.
+- [ ] Add two properties to `packages/engine/tests/properties.test.ts`:
+  - P-11 (fence isolation): generating a document from N step titles, inserting a
+    fenced block containing a fake heading inside one step, and parsing both
+    documents must yield the same step count and step titles.
+  - P-12 (CRLF transparency): for any LF document from `arbMarkdownText`, converting
+    every LF to CRLF produces a result with the same step ids, titles, and source
+    line ranges; the revision ids differ.
+- [ ] Verify: `npm test` exits 0, all prior tests still pass, both new properties
+  pass with at least 100 runs each.
+
+---
+
 ## Completion checklist
 
 All tasks done when:
 - [ ] `npm test` exits 0 with no skipped tests.
 - [ ] `npm run build` exits 0.
 - [ ] `tsc --noEmit` exits 0 on `packages/engine`.
-- [ ] All ten fast-check properties pass.
+- [ ] All twelve fast-check properties pass.
 - [ ] The two fixture runbooks exist in `fixtures/`.
 - [ ] `docs/kiro-log.md` has an entry for this spec session.

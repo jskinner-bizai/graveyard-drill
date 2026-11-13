@@ -1,4 +1,4 @@
-// report.ts — generate a plain-text rehearsal report.
+// report.ts: generate a plain-text rehearsal report.
 // Pure: same inputs always produce the same output. No I/O.
 
 import type { ReportMetadata, Trace, TraceEntry } from "./model.js";

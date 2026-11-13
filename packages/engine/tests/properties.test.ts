@@ -1,6 +1,6 @@
 /**
- * properties.test.ts — fast-check property-based tests for the engine.
- * Covers all ten invariants (P-1 through P-10) from design.md.
+ * properties.test.ts: fast-check property-based tests for the engine.
+ * Covers all twelve invariants (P-1 through P-12) from design.md.
  */
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
@@ -329,6 +329,99 @@ describe("P-10 Report purity", () => {
           const r1 = generateReport(trace, meta);
           const r2 = generateReport(trace, meta);
           expect(r1).toBe(r2);
+        },
+      ),
+      { numRuns: 100 },
+    );
+  });
+});
+
+// ── P-11 Fence isolation ──────────────────────────────────────────────────────
+
+describe("P-11 Fence isolation", () => {
+  it("wrapping content in a fence inside a step never changes step count or ids outside the fence", () => {
+    fc.assert(
+      fc.property(
+        // Build a list of step titles (non-empty strings without special chars)
+        fc.array(
+          fc.string({ minLength: 1, maxLength: 20 }).filter(
+            (s) => !/[\r\n`~#\-*+0-9]/.test(s[0] ?? "") && !s.includes("\n") && !s.includes("\r"),
+          ),
+          { minLength: 1, maxLength: 6 },
+        ),
+        // Choose which step gets a fence inserted (by index)
+        fc.nat({ max: 5 }),
+        (titles, fenceIdx) => {
+          if (titles.length === 0) return;
+          const clampedIdx = fenceIdx % titles.length;
+
+          // Build plain document
+          const plainLines: string[] = [];
+          for (const t of titles) {
+            plainLines.push(`## ${t}`);
+            plainLines.push("body line");
+          }
+          const plainText = plainLines.join("\n");
+          const plainRunbook = parseRunbook(plainText);
+
+          // Build document with a fence injected inside the chosen step.
+          // The fence contains a fake heading that must not become a step.
+          const fencedLines: string[] = [];
+          for (let i = 0; i < titles.length; i++) {
+            fencedLines.push(`## ${titles[i] ?? ""}`);
+            if (i === clampedIdx) {
+              fencedLines.push("```");
+              fencedLines.push("## fake heading inside fence");
+              fencedLines.push("- fake list item inside fence");
+              fencedLines.push("```");
+            }
+            fencedLines.push("body line");
+          }
+          const fencedText = fencedLines.join("\n");
+          const fencedRunbook = parseRunbook(fencedText);
+
+          // Step count must stay the same as the plain document.
+          expect(fencedRunbook.steps.length).toBe(plainRunbook.steps.length);
+
+          // Every step title must match the original.
+          for (let i = 0; i < plainRunbook.steps.length; i++) {
+            expect(fencedRunbook.steps[i]!.title).toBe(plainRunbook.steps[i]!.title);
+          }
+        },
+      ),
+      { numRuns: 100 },
+    );
+  });
+});
+
+// ── P-12 CRLF transparency ────────────────────────────────────────────────────
+
+describe("P-12 CRLF transparency", () => {
+  it("converting every LF to CRLF gives the same step ids, titles, and source line ranges", () => {
+    fc.assert(
+      fc.property(
+        arbMarkdownText,
+        (lfText) => {
+          // arbMarkdownText uses \n only. Convert to CRLF.
+          const crlfText = lfText.replace(/\n/g, "\r\n");
+
+          const lfRunbook = parseRunbook(lfText);
+          const crlfRunbook = parseRunbook(crlfText);
+
+          expect(crlfRunbook.steps.length).toBe(lfRunbook.steps.length);
+
+          for (let i = 0; i < lfRunbook.steps.length; i++) {
+            const lfStep = lfRunbook.steps[i]!;
+            const crlfStep = crlfRunbook.steps[i]!;
+            expect(crlfStep.id).toBe(lfStep.id);
+            expect(crlfStep.title).toBe(lfStep.title);
+            expect(crlfStep.sourceLines).toEqual(lfStep.sourceLines);
+          }
+
+          // CRLF and LF texts have different revision ids.
+          if (crlfText !== lfText) {
+            expect(crlfRunbook.revisionId).not.toBe(lfRunbook.revisionId);
+          }
         },
       ),
       { numRuns: 100 },

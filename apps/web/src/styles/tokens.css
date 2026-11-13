@@ -1,0 +1,57 @@
+/*
+ * tokens.css -- CSS custom properties for Graveyard Drill.
+ * Palette hex values are verified by apps/web/src/styles/tokens.ts (PALETTE_PAIRS).
+ * Keep the hex values in sync with tokens.ts. tokens.ts is the source of truth.
+ */
+
+:root {
+  /* Palette */
+  --color-bg: #0a0c0f;
+  --color-surface: #12161c;
+  --color-surface-raised: #1a2029;
+  --color-border: #2a3340;
+  --color-border-strong: #3d4f61;
+
+  --color-text-primary: #d6dce6;
+  --color-text-secondary: #8a9bb0;
+  --color-text-dim: #6e8296;
+
+  --color-thread: #3d6b8c;
+  --color-thread-active: #6ab0d8;
+  --color-lantern: #e8c97a;
+  --color-lantern-glow: rgba(232, 201, 122, 0.18);
+
+  --color-observed: #6ab0d8;
+  --color-assumed: #a78bd4;
+  --color-simulated: #7cbf8e;
+  --color-unresolved: #c46f6f;
+
+  --color-ghost-fill: rgba(180, 200, 220, 0.07);
+  --color-ghost-border: rgba(180, 200, 220, 0.35);
+  --color-ghost-text: #8a9bb0;
+
+  --color-headstone: #2a3340;
+  --color-headstone-top: #3d4f61;
+
+  /* Type scale */
+  --font-heading: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  --font-ui: system-ui, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "Fira Mono", Menlo, monospace;
+
+  --text-sm: 0.8125rem;
+  --text-base: 0.9375rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+
+  /* Spacing scale */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+}

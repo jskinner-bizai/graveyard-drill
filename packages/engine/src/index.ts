@@ -1,4 +1,4 @@
-// index.ts — public API barrel for @graveyard-drill/engine.
+// index.ts: public API barrel for @graveyard-drill/engine.
 // Only exports types and functions that callers need.
 
 // Types

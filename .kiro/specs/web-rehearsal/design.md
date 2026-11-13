@@ -1,0 +1,951 @@
+# Web Rehearsal: Design
+
+Scope: `apps/web`. Vite + React + TypeScript strict. Depends on
+`@graveyard-drill/engine`. No backend, no accounts, no runtime network requests.
+
+All web code must compile under the flags set in the root `tsconfig.base.json`:
+`exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`, and
+`noPropertyAccessFromIndexSignature`. Index signatures must be accessed with
+bracket notation; optional properties must not be assigned `undefined` where the
+property is declared absent rather than present-and-undefined.
+
+---
+
+## Directory layout
+
+```
+apps/web/
+  index.html
+  vite.config.ts
+  tsconfig.json
+  package.json
+  src/
+    main.tsx               React root, mounts <App />
+    App.tsx                top-level shell: stage router, lantern context
+    session/
+      reducer.ts           pure SessionState reducer + action union
+      selectors.ts         pure derived-data selectors (no React)
+      types.ts             SessionState, Action, Stage, HistoryEntry types
+    extractor/
+      dependencyExtractor.ts   pure: scans ParsedStep.bodyText for Required: lines
+    stages/
+      ImportStage.tsx
+      ReviewStage.tsx
+      ScenarioStage.tsx
+      RehearsalStage.tsx
+      DeadStepStage.tsx
+      HistoryStage.tsx
+    components/
+      LineGutter.tsx        1-based line numbers alongside document text
+      TraceList.tsx         renders TraceEntry[] with label badges
+      StepMarker.tsx        headstone-style step node
+      GhostNode.tsx         missing-dependency ghost visual
+      ThreadLine.tsx        SVG thread between step markers
+      LanternBadge.tsx      lantern marker + aria-label
+      Legend.tsx            four-label legend
+      ReportPanel.tsx       export + copy controls
+      SceneHeader.tsx       inline SVG graveyard header scene
+    styles/
+      tokens.css            CSS custom properties: palette, type scale, spacing
+      tokens.ts             TypeScript table of palette pairs; source of truth for contrast tests
+      global.css            resets, font stacks, base layout
+      reduced-motion.css    @media (prefers-reduced-motion: reduce) overrides
+  tests/
+    session.test.ts         reducer + selectors, no DOM
+    extractor.test.ts       property tests with fast-check
+    contrast.test.ts        WCAG contrast ratio assertions against tokens.ts table
+    ImportStage.test.tsx    @testing-library/react + jsdom
+    ReviewStage.test.tsx
+    ScenarioStage.test.tsx
+    RehearsalStage.test.tsx
+    DeadStepStage.test.tsx
+    HistoryStage.test.tsx
+    report.test.ts          exported report equals generateReport for shown trace
+    lantern.test.ts         lantern invariant: exactly one action at a time
+    properties.test.ts      fast-check: extractor + replay + history invariants
+    smoke.test.ts           jsdom full-loop test against cache-flush-drill fixture
+```
+
+---
+
+## State model (`session/`)
+
+All session state is a single plain object managed by a pure reducer. React components
+read state via selectors and dispatch typed actions. No state lives inside components
+except transient form field values.
+
+### `SessionState`
+
+```ts
+type Stage =
+  | "import"
+  | "review"
+  | "scenario"
+  | "rehearsal"
+  | "dead-step"
+  | "history";
+
+interface ProposedDependency {
+  name: string;
+  kind: DependencyKind;
+  sourceLine: number;   // 1-based line within the document
+}
+
+interface ReviewedStep {
+  parsed: ParsedStep;                // from the engine
+  proposals: ProposedDependency[];   // produced by extractDependencies on SUBMIT_IMPORT
+  confirmed: Dependency[];           // accepted dependencies (possibly empty)
+  reviewed: boolean;                 // true once the user has acted on proposals
+}
+
+interface HistoryEntry {
+  runNumber: number;           // 1-based, increments with every new run
+  rawText: string;             // snapshot of the document text this run used
+  revisionId: string;          // parseRunbook(rawText).revisionId for this run
+  steps: Step[];               // the Step[] passed to runRehearsal for this run
+  scenario: Scenario;          // the Scenario passed to runRehearsal for this run
+  trace: Trace;                // the Trace returned by runRehearsal
+  meta: ReportMetadata;        // metadata for generateReport
+}
+
+interface SessionState {
+  stage: Stage;
+  rawText: string;                   // current runbook text in the editor
+  parsed: ParsedRunbook | null;      // result of parseRunbook(rawText)
+  reviewedSteps: ReviewedStep[];     // parallel to parsed.steps
+  scenarioName: string;
+  scenarioResources: Record<string, boolean>;   // name -> toggled; persists across stage returns
+  scenarioAssumptions: Record<string, boolean>; // name -> toggled; persists across stage returns
+  currentTrace: Trace | null;
+  currentMeta: ReportMetadata | null;
+  history: HistoryEntry[];           // oldest first; append-only
+  viewingRun: number | null;         // run number being viewed; null means the latest run
+}
+```
+
+`viewingRun` is the only field that records which history entry is selected. It holds
+a run number. When `null`, the UI shows the most recently completed run.
+
+### Actions
+
+```ts
+type Action =
+  | { type: "SET_RAW_TEXT"; text: string }
+  | { type: "SUBMIT_IMPORT" }                        // triggers parseRunbook
+  | { type: "ACCEPT_DEPENDENCY"; stepId: string; dep: Dependency }
+  | { type: "REMOVE_DEPENDENCY"; stepId: string; dep: Dependency }
+  | { type: "RENAME_DEPENDENCY"; stepId: string; oldName: string; newDep: Dependency }
+  | { type: "ADD_DEPENDENCY"; stepId: string; dep: Dependency }
+  | { type: "MARK_STEP_REVIEWED"; stepId: string }
+  | { type: "ACCEPT_ALL_PROPOSALS" }                 // accepts every proposal, marks all reviewed
+  | { type: "ADVANCE_TO_SCENARIO" }
+  | { type: "SET_SCENARIO_NAME"; name: string }
+  | { type: "TOGGLE_RESOURCE"; name: string }
+  | { type: "TOGGLE_ASSUMPTION"; name: string }
+  | { type: "RUN_REHEARSAL" }                        // triggers runRehearsal
+  | { type: "REPLAY" }                               // reruns current scenario against current doc
+  | { type: "SELECT_HISTORY_ENTRY"; runNumber: number }
+  | { type: "RETURN_TO_IMPORT" }                     // pre-fills rawText from current
+  | { type: "RETURN_TO_REVIEW" };
+```
+
+The reducer is a single `reduce(state: SessionState, action: Action): SessionState`
+function that returns a new object without mutating the input. It calls engine
+functions (`parseRunbook`, `runRehearsal`) directly as pure function calls; it never
+triggers I/O or side effects. Report generation and file download are handled in
+`ReportPanel.tsx` as event handlers, not in the reducer.
+
+The initial state has `stage: "import"`, empty text, and empty history.
+
+Scenario toggle maps (`scenarioResources`, `scenarioAssumptions`) survive
+`RETURN_TO_IMPORT`, `RETURN_TO_REVIEW`, and a new `SUBMIT_IMPORT`. On `SUBMIT_IMPORT`,
+names that exist in the current map are kept as-is; names that are new start
+unavailable or unconfirmed (value `false`). Names that no longer appear in the new
+parsed steps are removed.
+
+`ACCEPT_ALL_PROPOSALS` accepts every `ProposedDependency` in every `ReviewedStep`,
+adds each to `confirmed`, and sets `reviewed: true` on every step. This is the "three
+clicks" path: load fixture, accept all, run rehearsal.
+
+`REPLAY` reruns `RUN_REHEARSAL` using the current `scenarioResources`,
+`scenarioAssumptions`, and `reviewedSteps` without changing any stage or returning to
+review. It is a shortcut available from the rehearsal and dead-step views.
+
+### Selectors (`selectors.ts`)
+
+```ts
+// Pure functions over SessionState. No side effects.
+
+selectReviewedSteps(state): ReviewedStep[]
+selectAllReviewed(state): boolean         // true when every step is reviewed
+selectUnreviewedCount(state): number      // number of steps not yet reviewed
+selectDependencyNames(state): { resources: string[]; assumptions: string[] }
+selectCurrentScenario(state): Scenario
+selectCurrentSteps(state): Step[]         // all reviewed steps as Step[]
+selectCurrentTrace(state): Trace | null
+selectHistory(state): HistoryEntry[]      // newest first
+selectLanternTarget(state): string        // derived, never stored in state
+```
+
+`selectCurrentSteps` includes only entries where `reviewed === true`, mapping each
+`confirmed` array to `requiredDependencies`.
+
+`selectLanternTarget` is the sole source of truth for which element carries the
+lantern. It must never be stored in `SessionState`. Its return value is derived fresh
+from the current state on every render. The lantern target for every stage and
+sub-state is defined in the table below.
+
+#### Lantern target table
+
+| Stage | Sub-state | Lantern target element id |
+|-------|-----------|--------------------------|
+| import | text area empty | textarea#runbook-input |
+| import | text present, not yet submitted | button#submit-import |
+| import | text present, submitted (parse done) | button#submit-import |
+| review | one or more steps not reviewed | button#accept-all-proposals |
+| review | all steps reviewed | button#advance-to-scenario |
+| scenario | (any) | button#run-rehearsal |
+| rehearsal (completed) | viewing latest run | button#edit-runbook |
+| rehearsal (blocked) | viewing latest run | button#view-dead-step |
+| dead-step | (any) | button#edit-runbook |
+| history (viewing an earlier run) | (any) | button#edit-runbook |
+
+---
+
+## Dependency extractor (`extractor/dependencyExtractor.ts`)
+
+```ts
+interface ProposedDependency {
+  name: string;
+  kind: DependencyKind;
+  sourceLine: number;   // 1-based line within the document
+}
+
+function extractDependencies(step: ParsedStep): ProposedDependency[]
+```
+
+Algorithm:
+
+1. Split `step.bodyText` into lines. The first line of `bodyText` is at
+   `step.sourceLines.startLine`; add the offset when recording `sourceLine`.
+2. For each line, test against `REQUIRED_LINE_RE`:
+   `/^Required:\s+(.+)$/i`
+3. In the captured group, find all tokens matching `` /`([^`]+)`\s*\((resource|assumption)\)/g ``.
+4. For each match, emit `{ name: match[1], kind: match[2], sourceLine }`.
+5. Only emit names where `step.bodyText.includes(name)` is true (belt-and-suspenders
+   guard against regex edge cases).
+6. Return proposals in document order. Duplicates within a step are allowed if the
+   same name appears on multiple `Required:` lines.
+
+This function is pure. It takes a `ParsedStep` and returns an array. It never reads
+the DOM, never calls the engine, and never infers names beyond what is literally in the
+text.
+
+---
+
+## Application flow
+
+```
+[Import stage]
+  User pastes text or loads fixture
+       |
+       v SUBMIT_IMPORT
+  parseRunbook(rawText)  ->  parsed: ParsedRunbook
+  extractDependencies per step  ->  proposals per ReviewedStep
+  scenarioResources / scenarioAssumptions: existing names kept, new names start false
+       |
+       v
+[Review stage]
+  User accepts / removes / renames / adds deps per step (inline forms, no modals)
+  "Accept all proposed" marks all reviewed in one action
+  "Start scenario" enabled only when every step is reviewed
+  Count of unreviewed steps shown
+       |
+       v ADVANCE_TO_SCENARIO
+[Scenario stage]
+  Unique dep names listed; toggles pre-populated from persisted map
+  User toggles resources / assumptions; names scenario
+       |
+       v RUN_REHEARSAL
+  runRehearsal(steps, scenario, revisionId)  ->  Trace
+  New HistoryEntry appended (runNumber, rawText snapshot, revisionId, steps, scenario, trace, meta)
+       |
+       +-- outcome "blocked" --> [Dead-step stage]
+       |
+       +-- outcome "completed" --> [Rehearsal trace view]
+       |
+  REPLAY (from rehearsal or dead-step):
+  Reruns with current scenario and steps, appends new HistoryEntry
+       |
+       v RETURN_TO_IMPORT or RETURN_TO_REVIEW
+[Correct and replay: back to Import or Review, history preserved]
+```
+
+---
+
+## Visual design: Graveyard at Night
+
+This section is normative for the costume-contest judging category. Every specification
+here is a testable criterion or a design contract. Implementors must not substitute
+decorative alternatives that hide meaning.
+
+### Palette
+
+```
+--color-bg            #0a0c0f    Background (near-black)
+--color-surface       #12161c    Card and panel surface
+--color-surface-raised #1a2029   Elevated surface (tooltips, raised cards)
+--color-border        #2a3340    Subtle border / headstone fill
+--color-border-strong #3d4f61    Prominent border
+
+--color-text-primary  #d6dce6    Main text
+--color-text-secondary #8a9bb0   Secondary text
+--color-text-dim      #6e8296    Dim / metadata (lightened for contrast compliance; see note)
+
+--color-thread        #3d6b8c    Satisfied thread (muted teal)
+--color-thread-active #6ab0d8    Active / lit thread
+--color-lantern       #e8c97a    Lantern amber
+--color-lantern-glow  rgba(232,201,122,0.18)   Lantern ambient glow
+
+--color-observed      #6ab0d8    Observed label (teal)
+--color-assumed       #a78bd4    Assumed label (lavender)
+--color-simulated     #7cbf8e    Simulated label (sage)
+--color-unresolved    #c46f6f    Unresolved label (muted red)
+
+--color-ghost-fill    rgba(180,200,220,0.07)   Ghost node interior
+--color-ghost-border  rgba(180,200,220,0.35)   Ghost node outline
+--color-ghost-text    #8a9bb0    Ghost label text
+
+--color-headstone     #2a3340    Step marker fill
+--color-headstone-top #3d4f61    Step marker top edge
+```
+
+#### Contrast ratios (WCAG formula, all values verified)
+
+Ratios listed as: on bg (#0a0c0f) / on surface (#12161c) / on raised (#1a2029) / on headstone (#2a3340).
+
+| Token | on bg | on surface | on raised | on headstone |
+|-------|-------|------------|-----------|--------------|
+| text-primary #d6dce6 | 14.21 | 13.17 | 11.88 | 9.26 |
+| text-secondary #8a9bb0 | 6.90 | 6.39 | 5.77 | 4.49 |
+| text-dim #6e8296 | approx 4.5 | approx 4.2 | approx 3.8 | approx 2.9 |
+| thread-active #6ab0d8 | 8.22 | 7.62 | 6.87 | 5.36 |
+| lantern #e8c97a | 12.18 | 11.29 | 10.19 | 7.94 |
+| assumed #a78bd4 | 6.79 | 6.30 | 5.68 | 4.43 |
+| simulated #7cbf8e | 9.05 | 8.38 | 7.56 | 5.89 |
+| unresolved #c46f6f | 5.46 | 5.06 | 4.56 | 3.55 |
+| thread #3d6b8c (graphic) | 3.43 | 3.18 | 2.87 | 2.24 |
+
+Notes:
+- `text-dim` was originally `#566677` (ratios 3.32 / 3.08 / 2.78 / 2.16), which
+  fails AA for small text everywhere. It has been lightened to `#6e8296` to reach
+  approximately 4.5 on the main background. Use `text-dim` only for interface
+  metadata text at 13px or larger on `--color-bg` or `--color-surface`. Do not use
+  it on `--color-surface-raised` for small text.
+- Line numbers and revision ids use `--color-text-secondary` (not `text-dim`)
+  because they are rendered at small sizes (13px) and must pass AA on every surface.
+- `text-secondary` on `--color-headstone` is 4.49, which is marginally below 4.5. Do
+  not use `text-secondary` as text colour on headstone fill for body-size text. Use
+  `text-primary` on headstones instead.
+- `assumed #a78bd4` on headstone is 4.43. Do not use `assumed` as text on headstones.
+- `unresolved #c46f6f` on headstone is 3.55. Do not use `unresolved` as text on
+  headstones.
+- Text placed on headstone fill must use `text-primary #d6dce6` (9.26) or
+  `lantern #e8c97a` (7.94) to reach 4.5.
+- `thread #3d6b8c` is a meaningful graphic (the satisfied-thread line). It must reach
+  3:1 on every surface it is drawn on. It passes on bg (3.43) and surface (3.18) but
+  fails on raised (2.87) and headstone (2.24). Do not draw thread lines directly over
+  raised or headstone surfaces without increasing stroke opacity or switching to
+  `thread-active`.
+- No colour-only state. Each label colour is paired with its text name.
+
+#### Contrast unit test
+
+A file `apps/web/src/styles/tokens.ts` exports a `PALETTE_PAIRS` table: an array of
+`{ fg: string; bg: string; label: string; minRatio: number }`. The table covers every
+foreground/background combination listed in the ratios table above. The CSS custom
+properties in `tokens.css` must be generated from or checked against this table (a
+comment in `tokens.css` referencing `tokens.ts` is sufficient; they must stay in
+sync).
+
+A test file `apps/web/tests/contrast.test.ts` imports `PALETTE_PAIRS` and exports a
+pure `wcagRatio(hex1: string, hex2: string): number` function. For every row in
+`PALETTE_PAIRS` the test asserts `wcagRatio(row.fg, row.bg) >= row.minRatio`. This
+test runs as part of `npm test` and is the authoritative check for palette compliance.
+
+### Type scale
+
+Three system font stacks are used. No web fonts are loaded.
+
+```css
+--font-heading: "Iowan Old Style", "Palatino Linotype", "Book Antiqua",
+                Georgia, serif;
+  /* Headings: reads like carved stone. */
+
+--font-ui: system-ui, sans-serif;
+  /* Interface text, labels, buttons. */
+
+--font-mono: ui-monospace, "Cascadia Code", "Fira Mono", Menlo, monospace;
+  /* Runbook text, line numbers, revision ids, dependency names. */
+```
+
+The minimum text size is 13px anywhere in the app. No text is rendered smaller.
+
+```
+--text-sm:    0.8125rem  / 13px   line-height 1.5   (line numbers, secondary labels)
+--text-base:  0.9375rem  / 15px   line-height 1.6   (body, interface prose)
+--text-lg:    1.125rem   / 18px   line-height 1.4   (step titles)
+--text-xl:    1.375rem   / 22px   line-height 1.3   (stage headings)
+--text-2xl:   1.75rem    / 28px   line-height 1.2   (scene title in header)
+```
+
+Body and interface text use `--font-ui` at `--text-base`. Runbook text, line numbers,
+revision ids, and dependency names use `--font-mono` at `--text-sm` or `--text-base`.
+Stage headings use `--font-heading` at `--text-xl` or `--text-2xl`.
+
+### Spacing scale
+
+```
+--space-1: 0.25rem   4px
+--space-2: 0.5rem    8px
+--space-3: 0.75rem   12px
+--space-4: 1rem      16px
+--space-5: 1.25rem   20px
+--space-6: 1.5rem    24px
+--space-8: 2rem      32px
+--space-10: 2.5rem   40px
+--space-12: 3rem     48px
+```
+
+### Layout
+
+Single-column primary content area, max-width 860px, centered, horizontal padding
+`--space-4` on narrow viewports, `--space-8` from 640px up. The left gutter (line
+numbers) is a fixed-width column of 48px. On viewports below 640px the layout
+collapses to full-width with no gutter padding. All stages share the same shell.
+
+The main content column uses CSS grid or flex. No tables are used for layout.
+
+---
+
+## Scene: Graveyard at Night
+
+The page has a sense of place. The scene is not purely decorative; it frames the
+product identity and the graveyard metaphor without hiding any functional state.
+
+### Header scene (`SceneHeader.tsx`)
+
+An inline SVG block at the top of the page, `aria-hidden="true"`. All content inside
+is decorative and must not carry any functional state.
+
+Dimensions: full page width, 160px tall at desktop, 100px tall at mobile.
+
+Structure:
+1. A `<rect>` background in `--color-bg`.
+2. A low moon: `<circle>` near top-right, radius 28px, fill `rgba(232,201,122,0.18)`,
+   stroke `--color-lantern` at opacity 0.5.
+3. A fence silhouette: a horizontal `<polyline>` of vertical pickets drawn with
+   `--color-border-strong` near the bottom of the SVG.
+4. Headstone silhouettes: five to eight `<rect>` or `<path>` elements of varying
+   heights behind the fence, fill `--color-headstone`, slightly randomised widths
+   (20-32px) and heights (32-56px). These are static decorative shapes.
+5. Product name: `<text>` "Graveyard Drill" in `--font-heading`, `--text-2xl`,
+   `--color-text-primary`, positioned at approximately left 48px, vertically centred.
+6. Tagline: `<text>` "Find the dead step before the real outage." in `--font-ui`,
+   `--text-sm`, `--color-text-secondary`, positioned directly below the product name.
+
+The SVG is `focusable="false"` and `aria-hidden="true"`. The product name and tagline
+are also rendered as visible text in a sibling `<header>` element for screen readers
+and search engines; the SVG versions are supplementary.
+
+### Fog layer
+
+A `<div class="fog-layer">` placed over the header scene with CSS:
+
+```css
+.fog-layer {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to right,
+    rgba(10,12,15,0) 0%,
+    rgba(180,200,220,0.04) 40%,
+    rgba(10,12,15,0) 70%,
+    rgba(180,200,220,0.03) 100%
+  );
+  animation: fog-drift 18s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes fog-drift {
+  from { background-position: 0% 0%; }
+  to   { background-position: 100% 0%; }
+}
+```
+
+Under `prefers-reduced-motion: reduce`: `animation: none` on `.fog-layer`.
+
+### Rehearsal path (vertical graveyard layout)
+
+When the app is in the `rehearsal` or `dead-step` stage, the trace is shown as a
+vertical path through the graveyard. One headstone per step, the thread running between
+them, lit up to the last step that passed, broken and frayed at the dead step, dashed
+and dim after it.
+
+#### Headstone shapes (SVG)
+
+Each headstone is an inline SVG element, approximately 48px wide and 64px tall at
+desktop. The shapes below use `currentColor` so the fill and stroke are controlled by
+CSS.
+
+Default headstone (arch-top rectangle):
+```svg
+<svg width="48" height="64" viewBox="0 0 48 64" aria-hidden="true">
+  <path d="M6,64 V24 Q6,6 24,6 Q42,6 42,24 V64 Z"
+        fill="var(--color-headstone)" stroke="var(--color-headstone-top)"
+        stroke-width="2"/>
+</svg>
+```
+
+Passed headstone (green top border):
+```svg
+<!-- Same path, stroke changed to var(--color-simulated) -->
+```
+
+Blocked headstone with crack (SVG crack overlay):
+```svg
+<svg width="48" height="64" viewBox="0 0 48 64" aria-hidden="true">
+  <path d="M6,64 V24 Q6,6 24,6 Q42,6 42,24 V64 Z"
+        fill="var(--color-headstone)" stroke="var(--color-unresolved)"
+        stroke-width="2"/>
+  <!-- Crack: a jagged lightning-bolt path drawn in unresolved colour -->
+  <path d="M24,10 L20,28 L26,28 L18,52"
+        stroke="var(--color-unresolved)" stroke-width="1.5"
+        fill="none" opacity="0.7"/>
+</svg>
+```
+Visible text below: "Blocked here." in `--color-text-primary` on `--color-headstone`.
+
+Not-reached headstone (dimmed, dashed border):
+```svg
+<!-- Same arch path, fill var(--color-ghost-fill),
+     stroke var(--color-ghost-border), opacity 0.5 -->
+```
+Visible text below: "Not reached" in `--color-text-secondary`.
+
+The step index number (1-based) is rendered as an SVG `<text>` element centred inside
+the headstone shape, using `--font-mono --text-sm --color-text-primary`. On the
+blocked headstone the number uses `--color-lantern`.
+
+A step that is "not reached" is not a ghost. Ghost means only: a missing dependency,
+rendered as a `GhostNode` floating beside the dead-step headstone.
+
+#### Thread segments (SVG)
+
+Thread lines connect adjacent headstones. Each segment is an SVG `<line>` or `<path>`
+element, approximately 4px wide, drawn vertically between the base of one headstone
+and the top of the next. All thread SVGs are `aria-hidden="true"`.
+
+States:
+- Pending: stroke `--color-border`, stroke-dasharray `4 4`.
+- Satisfied: stroke `--color-thread-active`, solid. `--color-thread` must not be
+  used directly on raised or headstone surfaces (see contrast note above).
+- Broken (blocked transition): two shorter `<path>` segments with a jagged gap at the
+  midpoint. Each segment ends in a small frayed fork drawn as two diverging short
+  lines. Stroke `--color-unresolved`. A visually hidden `<title>` reads "Blocked
+  transition".
+- Dashed / dim (after the blocked step): stroke `--color-border`, stroke-dasharray
+  `4 4`, opacity 0.4.
+
+Reduced-motion: dasharray animation removed; broken variant still renders statically.
+
+#### Lantern
+
+The lantern is an inline SVG icon drawn adjacent to the primary action button.
+Dimensions: 14px wide, 18px tall. Structure:
+- A rectangular lantern body: `<rect x="2" y="4" width="10" height="12" rx="2"
+  fill="var(--color-lantern-glow)" stroke="var(--color-lantern)" stroke-width="1.5"/>`.
+- A bail (handle) at the top: `<path d="M5,4 Q7,1 9,4" stroke="var(--color-lantern)"
+  stroke-width="1.5" fill="none"/>`.
+- A light glow: `<circle cx="7" cy="10" r="2.5" fill="var(--color-lantern)"
+  opacity="0.6"/>`.
+
+The lantern badge button also carries `data-lantern="true"` and a CSS rule
+`box-shadow: 0 0 8px var(--color-lantern-glow)`. The accessible label is
+"Next action" (not "Next step", to avoid confusion with runbook steps).
+
+---
+
+## Component specifications
+
+### StepMarker
+
+A rectangular element with rounded top corners resembling a headstone. 48px wide,
+64px tall at desktop. Uses the headstone SVG shapes defined above. The step index
+number is in `--text-sm` bold in `--font-mono`, centered. On hover: border brightens
+to `--color-thread-active`. On focus: `outline: 2px solid var(--color-lantern)`.
+Aria-label: "Step N: [title]".
+
+States:
+- Default: headstone colours above.
+- Completed (Simulated in trace): top border becomes `--color-simulated`, visible
+  text "Passed" in a visually hidden span.
+- Blocked: headstone uses blocked variant with crack SVG; top border becomes
+  `--color-unresolved`; visible text "Blocked here." below the stone; aria-label
+  appended with "(blocked)".
+- Not reached: headstone uses not-reached variant; fill `--color-ghost-fill`;
+  opacity 0.5; visible text "Not reached" below the stone. This state is distinct from
+  ghost. Ghost is a GhostNode (missing dependency), not a StepMarker state.
+- Current (lantern rests here): top border becomes `--color-lantern`, faint glow
+  `box-shadow: 0 0 8px var(--color-lantern-glow)`.
+
+Each state has an aria-label that includes the state name in text.
+
+### ThreadLine
+
+Implemented as described in the rehearsal path section above. Stroke width 2px.
+All SVG content is `aria-hidden="true"`. The broken state includes a visually hidden
+`<title>` "Blocked transition" for screen readers that read SVG titles.
+
+### GhostNode
+
+A container used for missing dependencies in the dead-step panel. Semi-transparent
+background `--color-ghost-fill`, border 1px dashed `--color-ghost-border`,
+border-radius 6px, padding `--space-3`. Text colour `--color-ghost-text`.
+
+The dependency name and kind are rendered in `--font-mono`. Each `GhostNode` names
+the dependency and its kind in visible text.
+
+Animation (default): a subtle vertical drift of 4px over 3s, `animation-direction:
+alternate`, `animation-timing-function: ease-in-out`.
+
+```css
+@keyframes ghost-drift {
+  from { transform: translateY(0); }
+  to   { transform: translateY(4px); }
+}
+```
+
+Reduced-motion: `animation: none`, element stays static.
+
+The GhostNode always renders a visually hidden span with text "Missing dependency:"
+before the dependency name, so screen readers announce its identity.
+
+### LanternBadge
+
+A small inline element rendered adjacent to the primary action button. It is the SVG
+lantern icon described above. Next to it, a visually hidden `<span>` reads
+"Next action".
+
+The containing button also receives `data-lantern="true"` and a CSS rule that adds
+a `--color-lantern-glow` box shadow.
+
+Only one element in the DOM carries `data-lantern="true"` at any time.
+
+### Legend
+
+A compact row (or column on narrow viewports) of four labelled swatches, one per
+trace label. Each swatch is a 12x12px square in the label colour, followed by the
+label name in `--text-sm`. Used both in the trace view and in the dead-step panel.
+
+Aria: `role="list"`, each item is `role="listitem"`.
+
+### LineGutter
+
+A fixed-width column to the left of document text, rendering 1-based line numbers
+in `--text-sm` `--font-mono` `--color-text-secondary` (not `text-dim`; line numbers
+are small text and must pass 4.5:1 on the surface they appear on). When a source range
+is highlighted (dead-step view), the lines within the range receive background
+`rgba(196, 111, 111, 0.15)` and the line numbers change to `--color-unresolved`.
+Aria: the highlighted region is wrapped in a `<mark>` or equivalent element with
+`aria-label` "Source passage, lines N to M".
+
+When viewing a historical run, the source passage is taken from `entry.rawText`, not
+from the current `state.rawText`.
+
+### TraceList
+
+An ordered list (`<ol>`) of trace entries. Each item contains:
+- A label badge: a `<span>` with `data-label="[Observed|Assumed|Simulated|Unresolved]"`,
+  coloured by the CSS rule matching the data attribute, and containing the label text.
+- The step title.
+- Optionally the dependency name and kind, in parentheses.
+
+Steps after the blocked step carry the visible text "Not reached" and reduced opacity.
+They are not labelled ghost.
+
+The list is not a table; it is a styled `<ol>` for correct screen reader announcement.
+
+### ReportPanel
+
+A `<section>` containing two buttons: "Export report" and "Copy report". Below the
+buttons, a status `<p>` with `role="status"` and `aria-live="polite"` that shows
+"Copied." or "Downloaded." briefly after each action. The disclaimer text from the
+engine report is also shown in a `<blockquote>` near the buttons, always visible,
+so the user sees it before exporting.
+
+---
+
+## Interface copy
+
+All strings listed here are the definitive English-language interface copy. No
+exclamation marks. No em dashes. Use short sentences. The voice is plain and a little
+dry: a tired, kind on-call engineer, not a product page.
+
+| ID | String |
+|----|--------|
+| IMPORT_HEADING | "Paste a runbook or load a fixture." |
+| IMPORT_EMPTY_STATE | "Nothing here yet. Paste a Markdown runbook above, or load one of the fixtures." |
+| IMPORT_TEXTAREA_LABEL | "Runbook text" |
+| IMPORT_BTN_SUBMIT | "Review steps" |
+| IMPORT_BTN_CACHE | "Load cache-flush-drill" |
+| IMPORT_BTN_DB | "Load db-failover-drill" |
+| IMPORT_REVISION | "Revision: {revisionId}" |
+| IMPORT_STEP_COUNT | "{n} step{s} found." |
+| REVIEW_HEADING | "Review steps and dependencies." |
+| REVIEW_STEP_LABEL | "Step {n}: {title} (lines {start}-{end})" |
+| REVIEW_PROPOSED | "Proposed" |
+| REVIEW_CONFIRMED | "Confirmed" |
+| REVIEW_BTN_ACCEPT | "Accept" |
+| REVIEW_BTN_REMOVE | "Remove" |
+| REVIEW_BTN_RENAME | "Rename" |
+| REVIEW_BTN_ADD | "Add dependency" |
+| REVIEW_BTN_MARK_DONE | "Mark reviewed" |
+| REVIEW_BTN_ACCEPT_ALL | "Accept all proposed" |
+| REVIEW_BTN_NEXT | "Start scenario" |
+| REVIEW_UNREVIEWED | "Not yet reviewed." |
+| REVIEW_WAITING_COUNT | "{n} step{s} still waiting." |
+| SCENARIO_HEADING | "Name the scenario and mark what is available." |
+| SCENARIO_NAME_LABEL | "Scenario name" |
+| SCENARIO_RESOURCES_HEADING | "Resources" |
+| SCENARIO_ASSUMPTIONS_HEADING | "Assumptions" |
+| SCENARIO_BTN_RUN | "Run rehearsal" |
+| REHEARSAL_HEADING | "Rehearsal trace" |
+| REHEARSAL_COMPLETED | "All steps completed. No missing dependencies found." |
+| REHEARSAL_BLOCKED | "Rehearsal stopped. See the blocked step below." |
+| REHEARSAL_DISCLAIMER | "A passing rehearsal does not mean production is safe." |
+| REHEARSAL_HISTORY_HEADING | "Earlier runs" |
+| REHEARSAL_BTN_REPLAY | "Replay" |
+| REHEARSAL_REPLAY_PASS | "Replay passed. No missing dependencies found. A passing rehearsal does not mean production is safe." |
+| DEAD_HEADING | "This is where it stops." |
+| DEAD_STEP_DETAIL | "Step {title} (lines {start}-{end}) could not proceed. {n} missing {dep}." |
+| DEAD_MISSING_HEADING | "Missing dependencies" |
+| DEAD_BTN_EDIT_RUNBOOK | "Edit runbook" |
+| DEAD_BTN_EDIT_DEPS | "Edit dependencies" |
+| DEAD_BTN_REPLAY | "Replay" |
+| HISTORY_HEADING | "Run history" |
+| HISTORY_ENTRY | "Run {runNumber}: revision {revisionId}, scenario {scenario}, outcome {outcome}" |
+| HISTORY_CURRENT | "(current)" |
+| HISTORY_OLDER | "(earlier)" |
+| REPORT_BTN_EXPORT | "Export report" |
+| REPORT_BTN_COPY | "Copy report" |
+| REPORT_STATUS_COPIED | "Copied." |
+| REPORT_STATUS_DOWNLOADED | "Downloaded." |
+| LANTERN_ARIA | "Next action" |
+| GHOST_ARIA_PREFIX | "Missing dependency:" |
+| FOCUS_SKIP | "Skip to main content" |
+
+---
+
+## Announcement strings (live region)
+
+These are injected into a `role="status"` or `role="alert"` live region.
+
+| Condition | Text |
+|-----------|------|
+| Rehearsal blocked | "Rehearsal blocked at step {title}. {n} missing {dep}." |
+| Rehearsal completed | "Rehearsal completed. All {n} steps passed." |
+| Report copied | "Report copied to clipboard." |
+| Report downloaded | "Report file downloaded." |
+
+---
+
+## Fixture sample scenarios
+
+These are pre-loaded when the corresponding fixture is selected. They are defined
+as constants in the web app, not in the engine.
+
+### cache-flush-drill sample scenario
+
+```ts
+const CACHE_FLUSH_SCENARIO = {
+  name: "nominal-cache-flush",
+  availableResources: ["cache-host-reachable", "app-read-only-mode"],
+  confirmedAssumptions: ["ops-team-notified"],
+};
+```
+
+Intentionally omits `cache-flush-permission`, causing the rehearsal to block at
+"Obtain flush permission from the on-call lead".
+
+### db-failover-drill sample scenario
+
+```ts
+const DB_FAILOVER_SCENARIO = {
+  name: "full-failover",
+  availableResources: [
+    "replica-host-reachable",
+    "primary-host-unresponsive",
+    "replication-lag-below-threshold",
+  ],
+  confirmedAssumptions: ["ops-team-paged", "maintenance-window-active"],
+};
+```
+
+All dependencies satisfied; rehearsal completes.
+
+---
+
+## Properties for fast-check tests
+
+The following invariants are stated formally so that tests in `properties.test.ts`
+can encode them as `fc.property` calls.
+
+### PW-1 Extractor name containment
+
+For any `ParsedStep`, every name proposed by `extractDependencies` is a substring
+of `step.bodyText`.
+
+```
+forAll(parsedStep) =>
+  extractDependencies(step).every(p => step.bodyText.includes(p.name))
+```
+
+### PW-2 History immutability
+
+For any sequence of reducer actions, after the reducer handles one more action, every
+earlier `HistoryEntry` in `state.history` is deeply equal to what it was before that
+action, and the list never gets shorter.
+
+```
+forAll(sessionState, action) =>
+  let before = state.history.map(deepCopy);
+  let after = reduce(state, action).history;
+  after.length >= before.length
+  AND for every index i < before.length: deepEqual(after[i], before[i])
+```
+
+### PW-3 History revision binding
+
+For every `HistoryEntry` in `state.history`, `entry.trace.revisionId` equals
+`entry.revisionId` and equals `parseRunbook(entry.rawText).revisionId`.
+
+```
+forAll(historyEntry) =>
+  entry.trace.revisionId === entry.revisionId
+  AND entry.trace.revisionId === parseRunbook(entry.rawText).revisionId
+```
+
+(`ParsedStep` has no `revisionId` field; the binding is stated at the level of
+`ParsedRunbook` via `parseRunbook(entry.rawText).revisionId`.)
+
+### PW-4 Report equality
+
+The exported report string equals `generateReport(trace, meta)` for the same trace
+and meta every time.
+
+```
+forAll(trace, meta) =>
+  generateReport(trace, meta) === generateReport(trace, meta)
+```
+
+### PW-5 Lantern uniqueness
+
+At any point, `selectLanternTarget(state)` returns a non-empty string that matches
+exactly one element id in the logical component tree derived from that state.
+
+(Tested by enumerating all stages and all stage transitions and asserting the count
+of elements with `data-lantern="true"` is exactly 1 in each rendered tree.)
+
+---
+
+## Accessibility implementation notes
+
+- A skip-navigation link "Skip to main content" is the first focusable element.
+- Focus is managed programmatically on stage transitions: when a new stage mounts,
+  focus moves to the stage heading or the first interactive element.
+- There are no modal dialogs. Rename and add-dependency are inline forms inside the
+  step card. No focus-trap logic is needed.
+- The live region for rehearsal outcome is a `<div role="status" aria-live="polite"
+  aria-atomic="true">` placed early in the DOM and updated via React state, not
+  innerHTML injection.
+- All custom interactive elements that are not native `<button>` or `<input>` elements
+  carry appropriate `role`, `aria-label`, `aria-expanded`, and `aria-pressed` attributes.
+- Colour contrast of focus rings: `outline: 2px solid var(--color-lantern)` on a dark
+  background gives 12.18:1 for the focus indicator; meets WCAG 2.1 SC 1.4.11.
+
+---
+
+## Build configuration
+
+`apps/web/vite.config.ts`:
+
+```ts
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+import path from "path";
+
+export default defineConfig({
+  plugins: [react()],
+  base: "./",
+  build: {
+    outDir: "dist",
+    sourcemap: true,
+  },
+  server: {
+    fs: {
+      allow: ["../.."],   // allow serving from workspace root (for fixture raw imports)
+    },
+  },
+  test: {
+    environment: "jsdom",
+    alias: {
+      "@graveyard-drill/engine": path.resolve(
+        __dirname,
+        "../../packages/engine/src/index.ts"
+      ),
+    },
+  },
+});
+```
+
+`apps/web/tsconfig.json` extends the root `tsconfig.base.json`, adds
+`"moduleResolution": "bundler"`, `"jsx": "react-jsx"`, strict mode,
+and includes `src` and `tests`.
+
+`apps/web/package.json` scripts:
+
+```json
+{
+  "scripts": {
+    "dev":       "vite",
+    "build":     "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test":      "vitest run"
+  }
+}
+```
+
+The fixture raw imports in source (from `apps/web/src`, the fixtures folder is three
+levels up):
+
+```ts
+import cacheFlushRaw from "../../../fixtures/cache-flush-drill.md?raw";
+import dbFailoverRaw from "../../../fixtures/db-failover-drill.md?raw";
+```
+
+Add `/// <reference types="vite/client" />` to the file or to a `vite-env.d.ts`
+declaration file so that the `?raw` suffix typechecks under strict mode.
+
+No network request is made at runtime.
+
+---
+
+## What this design does not do
+
+- No server-side rendering.
+- No local-storage persistence between page loads (the session is in-memory only).
+- No drag-and-drop file upload in this spec (paste and load-fixture are sufficient).
+- No internationalisation (English only for now).
+- No undo/redo beyond the history list (which is append-only, not an undo stack).
+- No modal dialogs anywhere in the app.

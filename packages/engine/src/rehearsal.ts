@@ -1,4 +1,4 @@
-// rehearsal.ts — deterministic rehearsal engine.
+// rehearsal.ts: deterministic rehearsal engine.
 // Synchronous, pure, no side effects, never throws for valid input.
 
 import type {
@@ -86,7 +86,7 @@ export function runRehearsal(
       };
     }
 
-    // All deps satisfied — step is simulated
+    // All deps satisfied: step is simulated
     entries.push({
       label: "Simulated",
       stepId: step.id,

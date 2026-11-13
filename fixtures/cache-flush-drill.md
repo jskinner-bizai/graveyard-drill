@@ -1,4 +1,4 @@
-<!-- FICTIONAL RUNBOOK — for testing and demo purposes only. No real infrastructure. -->
+<!-- FICTIONAL RUNBOOK: for testing and demo purposes only. No real infrastructure. -->
 
 # Cache Flush Drill
 

@@ -1,4 +1,4 @@
-// hash.ts — deterministic revision id hashing utility.
+// hash.ts: deterministic revision id hashing utility.
 // No imports needed: globalThis.crypto is available in Node 22 and modern browsers.
 
 /**
@@ -11,7 +11,7 @@ export async function computeRevisionId(text: string): Promise<string> {
   const data = encoder.encode(text);
   const hashBuffer = await globalThis.crypto.subtle.digest("SHA-256", data);
   const hashArray = new Uint8Array(hashBuffer);
-  // Take first 16 bytes → 32 hex chars
+  // Take first 16 bytes, 32 hex chars
   return Array.from(hashArray.slice(0, 16))
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");

@@ -1,5 +1,5 @@
 /**
- * api.test.ts — type-level smoke test for the public API surface.
+ * api.test.ts: type-level smoke test for the public API surface.
  * Imports exclusively from the package name @graveyard-drill/engine.
  * Confirms that Trace, Scenario, and ParsedRunbook all compile and
  * can be constructed via the exported functions.
@@ -89,7 +89,7 @@ describe("Public API smoke test", () => {
   });
 
   it("all exported types can be used in type positions (compile check)", () => {
-    // These are type-only assignments — if they don't compile, the test fails at build time
+    // These are type-only assignments: if they don't compile, the test fails at build time
     const _sourceRange: SourceRange = { startLine: 1, endLine: 1 };
     const _kind: DependencyKind = "resource";
     const _dep: Dependency = { name: "x", kind: "assumption" };
