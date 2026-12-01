@@ -19,10 +19,6 @@
   border-radius: 4px;
 }
 
-.trace-list__item--not-reached {
-  opacity: 0.45;
-}
-
 .trace-list__badge {
   font-family: var(--font-mono);
   font-size: var(--text-sm);
@@ -34,22 +30,22 @@
 
 .trace-list__badge[data-label="Observed"] {
   color: var(--color-observed);
-  background: rgba(106, 176, 216, 0.12);
+  background: var(--color-observed-tint);
 }
 
 .trace-list__badge[data-label="Assumed"] {
   color: var(--color-assumed);
-  background: rgba(167, 139, 212, 0.12);
+  background: var(--color-assumed-tint);
 }
 
 .trace-list__badge[data-label="Simulated"] {
   color: var(--color-simulated);
-  background: rgba(124, 191, 142, 0.12);
+  background: var(--color-simulated-tint);
 }
 
 .trace-list__badge[data-label="Unresolved"] {
   color: var(--color-unresolved);
-  background: rgba(196, 111, 111, 0.12);
+  background: var(--color-unresolved-tint);
 }
 
 .trace-list__title {
@@ -59,11 +55,6 @@
 
 .trace-list__dep {
   font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  color: var(--color-text-secondary);
-}
-
-.trace-list__not-reached-label {
   font-size: var(--text-sm);
   color: var(--color-text-secondary);
 }

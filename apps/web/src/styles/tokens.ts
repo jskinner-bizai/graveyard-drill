@@ -26,6 +26,32 @@ const ASSUMED = "#a78bd4";
 const SIMULATED = "#7cbf8e";
 const UNRESOLVED = "#c46f6f";
 
+// Backgrounds that are alpha tints composited over a base surface.
+// Each hex is the composite of the label colour over the surface it sits on.
+const OBSERVED_TINT = "#1d2833"; // observed at 12% over surface
+const ASSUMED_TINT = "#242432"; // assumed at 12% over surface
+const SIMULATED_TINT = "#1f2a2a"; // simulated at 12% over surface
+const UNRESOLVED_TINT = "#1d1b21"; // unresolved at 6% over surface (12% fails AA)
+const UNRESOLVED_HIGHLIGHT = "#261b1d"; // unresolved at 15% over bg, behind source lines
+const FOG_PEAK = "#111417"; // fog mist at 4% over bg, behind the scene title
+
+/**
+ * Derived tokens defined in tokens.css. A test checks that each line below appears
+ * in tokens.css exactly as written here. The moon and fog values sit behind no text
+ * except the fog, which is covered by FOG_PEAK in PALETTE_PAIRS.
+ */
+export const DERIVED_TOKENS: Record<string, string> = {
+  "--color-moon-fill": "rgba(232, 201, 122, 0.18)",
+  "--color-fog-clear": "rgba(10, 12, 15, 0)",
+  "--color-fog-mist": "rgba(180, 200, 220, 0.04)",
+  "--color-fog-mist-faint": "rgba(180, 200, 220, 0.03)",
+  "--color-observed-tint": OBSERVED_TINT,
+  "--color-assumed-tint": ASSUMED_TINT,
+  "--color-simulated-tint": SIMULATED_TINT,
+  "--color-unresolved-tint": UNRESOLVED_TINT,
+  "--color-unresolved-highlight": UNRESOLVED_HIGHLIGHT,
+};
+
 /**
  * PALETTE_PAIRS covers every foreground/background combination from the contrast
  * table in design.md. minRatio values are set to the verified lower bound from
@@ -77,4 +103,18 @@ export const PALETTE_PAIRS: PalettePair[] = [
   { fg: UNRESOLVED, bg: BG,            label: "unresolved on bg",               minRatio: 5.3 },
   { fg: UNRESOLVED, bg: SURFACE,       label: "unresolved on surface",          minRatio: 4.9 },
   { fg: UNRESOLVED, bg: SURFACE_RAISED, label: "unresolved on raised",          minRatio: 4.4 },
+
+  // label colours on their badge tints (trace list badges)
+  { fg: THREAD_ACTIVE, bg: OBSERVED_TINT,   label: "observed on observed-tint",     minRatio: 5.5 },
+  { fg: ASSUMED, bg: ASSUMED_TINT,          label: "assumed on assumed-tint",       minRatio: 5.0 },
+  { fg: SIMULATED, bg: SIMULATED_TINT,      label: "simulated on simulated-tint",   minRatio: 6.0 },
+  { fg: UNRESOLVED, bg: UNRESOLVED_TINT,    label: "unresolved on unresolved-tint", minRatio: 4.5 },
+
+  // highlighted source lines in the dead-step view
+  { fg: TEXT_PRIMARY, bg: UNRESOLVED_HIGHLIGHT, label: "text-primary on unresolved-highlight", minRatio: 11.0 },
+  { fg: UNRESOLVED, bg: UNRESOLVED_HIGHLIGHT,   label: "unresolved on unresolved-highlight",   minRatio: 4.5 },
+
+  // scene title and tagline over the brightest point of the fog
+  { fg: TEXT_PRIMARY, bg: FOG_PEAK,    label: "text-primary on fog-peak",    minRatio: 12.0 },
+  { fg: TEXT_SECONDARY, bg: FOG_PEAK,  label: "text-secondary on fog-peak",  minRatio: 6.0 },
 ];

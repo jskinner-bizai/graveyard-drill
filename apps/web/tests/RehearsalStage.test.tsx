@@ -78,4 +78,40 @@ describe("RehearsalStage history", () => {
     render(<RehearsalStage dispatch={vi.fn()} state={state} onAnnounce={vi.fn()} />);
     expect(screen.getAllByText(/Run \d+/i).length).toBeGreaterThan(0);
   });
+
+  it("heads the list 'Run history' when it holds only the current run", () => {
+    const state = runToCompletion();
+    render(<RehearsalStage dispatch={vi.fn()} state={state} onAnnounce={vi.fn()} />);
+    expect(screen.getByRole("heading", { name: "Run history" })).toBeDefined();
+    expect(screen.queryByText(/earlier runs/i)).toBeNull();
+    // The single run is still listed, so US-W6.3 and US-W6.4 have something to select.
+    expect(screen.getAllByRole("button", { name: /^Run 1:/ })).toHaveLength(1);
+  });
+
+  it("keeps the same heading with two runs", () => {
+    let state = runToCompletion();
+    state = reduce(state, { type: "REPLAY" });
+    render(<RehearsalStage dispatch={vi.fn()} state={state} onAnnounce={vi.fn()} />);
+    expect(screen.getByRole("heading", { name: "Run history" })).toBeDefined();
+    expect(screen.getAllByRole("button", { name: /^Run \d+:/ })).toHaveLength(2);
+  });
+});
+
+describe("RehearsalStage accessible state", () => {
+  it("marks passed steps by role and label, and none as blocked", () => {
+    const state = runToCompletion();
+    render(<RehearsalStage dispatch={vi.fn()} state={state} onAnnounce={vi.fn()} />);
+    const passed = screen.getAllByRole("img", { name: /\(passed\)/ });
+    expect(passed).toHaveLength(state.history[0]?.steps.length ?? -1);
+    expect(screen.queryByRole("img", { name: /\(blocked\)/ })).toBeNull();
+  });
+
+  it("names the four trace labels as text in the legend", () => {
+    const state = runToCompletion();
+    render(<RehearsalStage dispatch={vi.fn()} state={state} onAnnounce={vi.fn()} />);
+    const items = screen.getAllByRole("listitem").map((el) => el.textContent ?? "");
+    for (const label of ["Observed", "Assumed", "Simulated", "Unresolved"]) {
+      expect(items).toContain(label);
+    }
+  });
 });

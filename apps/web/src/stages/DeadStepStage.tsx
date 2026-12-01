@@ -153,7 +153,7 @@ export function DeadStepStage({ dispatch, state, onAnnounce }: DeadStepStageProp
           </div>
 
           <Legend />
-          <TraceList entries={trace.entries} blockedStepId={blockedStepId} />
+          <TraceList entries={trace.entries} />
 
           <p className="dead-step-stage__disclaimer">{REHEARSAL_DISCLAIMER}</p>
 

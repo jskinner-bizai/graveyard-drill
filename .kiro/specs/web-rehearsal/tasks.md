@@ -276,7 +276,9 @@ from one place.
   `fixtureId`. No network request.
 - [x] Show `IMPORT_REVISION` and `IMPORT_STEP_COUNT` when `state.parsed` is non-null
   and the stage is still `"import"`.
-- [x] The text area has `aria-label` matching `IMPORT_TEXTAREA_LABEL`.
+- [x] The text area is labelled by a visible `<label>` containing
+  `IMPORT_TEXTAREA_LABEL` (the lantern badge sits inside it when the lantern is on
+  the text area), so it has no `aria-label` of its own.
 - [x] "Review steps" button (id `submit-import`) dispatches `SUBMIT_IMPORT`; it is
   disabled when the text area is empty.
 - [ ] Create `apps/web/tests/ImportStage.test.tsx` using `@testing-library/react`:
@@ -476,16 +478,17 @@ concrete values from `design.md`.
 - [x] `apps/web/src/styles/tokens.css` already contains all CSS custom properties from
   the palette, type scale, and spacing scale in `design.md`. Values match the spec.
   Comment references `tokens.ts` as the palette source of truth.
-- [ ] Populate `apps/web/src/styles/global.css` with:
-  (Open: no rule enforces the 13px minimum; every size in use is a token at or above
-  `--text-sm`, but the floor itself is not written.)
+- [x] Populate `apps/web/src/styles/global.css` with:
   - A CSS reset (margin 0, box-sizing border-box).
   - `font-family: var(--font-ui)` on `body`.
   - `color: var(--color-text-primary)` and `background: var(--color-bg)` on `body`.
   - Font-family overrides: headings use `var(--font-heading)`, runbook text and
     code uses `var(--font-mono)`.
-  - Minimum font size: no element should use a font size below 13px (use
-    `var(--text-sm)` as the floor for all text).
+  - Minimum font size: nothing renders below 13px. Form controls get
+    `font-size: max(1em, var(--text-sm))` and `small`, `sub`, `sup` get
+    `max(0.85em, var(--text-sm))`. Every other size is a type token at or above
+    `--text-sm`. `styleRules.test.ts` checks the rule and every `font-size` in
+    `apps/web/src`.
   - The layout shell: single-column, max-width 860px, centered, horizontal padding
     responsive as described in `design.md`.
   - Focus ring: `:focus-visible { outline: 2px solid var(--color-lantern);
@@ -505,20 +508,19 @@ concrete values from `design.md`.
 LanternBadge, Legend, LineGutter, TraceList, ReportPanel, SceneHeader)
 **Goal:** implement each visual component with its full state set.
 
-- [ ] Create `apps/web/src/components/SceneHeader.tsx` with the full inline SVG
-  scene: moon, fence silhouette, headstone silhouettes, fog layer, product name, and
-  tagline. The SVG is `aria-hidden="true"` and `focusable="false"`. The product name
-  and tagline are also rendered as accessible text in a sibling `<header>` element.
-  Fog layer animation respects `prefers-reduced-motion`.
-  (Open: the name and tagline are in a `div` overlay, not a sibling `<header>`, and
-  the SVG itself carries no name or tagline text.)
-- [ ] Create `apps/web/src/components/StepMarker.tsx` with the five states (default,
+- [x] Create `apps/web/src/components/SceneHeader.tsx` with the inline SVG scene:
+  moon (fill `--color-moon-fill`), fence silhouette, headstone silhouettes, and the
+  fog layer. The SVG is `aria-hidden="true"` and `focusable="false"` and carries no
+  text. The product name (`<h1>`) and tagline are in a sibling `<header>` element
+  placed over the scene. Fog layer animation respects `prefers-reduced-motion`.
+  Covered by `SceneHeader.test.tsx`.
+- [x] Create `apps/web/src/components/StepMarker.tsx` with the five states (default,
   completed, blocked with crack SVG, not-reached, current). "Not reached" replaces
-  the old "ghost" step state. All state differences are carried by both CSS class and
-  aria-label text.
-  (Open: only not-reached has a state class; hover brightens the stone with a filter
-  instead of the border; the current state has no glow; the aria-label sits on a
-  `div` without a role.)
+  the old "ghost" step state. Every state has its own class
+  (`step-marker--<state>`) and an aria-label ending in the state word, on an element
+  with `role="img"`. Hover brightens the default border to `--color-thread-active`
+  and thickens the others. The current state has a lantern border and a
+  `drop-shadow` glow. Covered by `StepMarker.test.tsx`.
 - [x] Create `apps/web/src/components/ThreadLine.tsx` with the four states (pending,
   satisfied, broken, dashed-dim). The broken state uses inline SVG with two `<path>`
   segments, frayed forks, and a `<title>` "Blocked transition". Reduced-motion
@@ -535,20 +537,21 @@ LanternBadge, Legend, LineGutter, TraceList, ReportPanel, SceneHeader)
   `--font-mono --text-sm --color-text-secondary` and highlighted ranges using a
   `<mark>` with `aria-label`. It renders the text it is given; the result screens
   pass the viewed entry's `rawText`.
-- [ ] Create `apps/web/src/components/TraceList.tsx` rendering an `<ol>` of
-  `TraceEntry` items with label badges using `data-label` attributes styled by CSS.
-  Steps after the blocked step are shown with the visible text "Not reached" and
-  reduced opacity.
-  (Open: the engine never emits entries for later steps, so that branch never runs
-  for a real trace, and it marks the blocked step's own second and later entries as
-  "Not reached" instead of showing their badge.)
+- [x] Create `apps/web/src/components/TraceList.tsx` rendering an `<ol>` of
+  `TraceEntry` items. Every entry shows its own label badge (`data-label`, styled by
+  CSS), step title and dependency. The component takes only `entries` and never marks
+  an entry as not reached: the engine emits no entries for steps after the blocked
+  one, and "Not reached" is shown by each later step's `StepMarker`. Covered by
+  `TraceList.test.tsx`.
 - [x] Create `apps/web/src/components/ReportPanel.tsx` implementing the export and
   copy actions. The export action constructs a `Blob` with MIME type `text/plain`,
   creates an anchor element, sets `download` to a name derived from scenario and
   revision id, clicks it, and revokes the object URL. The copy action uses
-  `navigator.clipboard.writeText`. The status `<p>` has `role="status"` and
-  `aria-live="polite"`. The panel does not render the disclaimer; each result screen
-  renders it once next to the outcome.
+  `navigator.clipboard.writeText`. The status `<p>` is rendered only while it has a
+  message ("Copied." or "Downloaded."), has no role of its own, and the message is
+  also passed to `onAnnounce` so the live region in `App` speaks it. The panel does
+  not render the disclaimer; each result screen renders it once next to the outcome.
+  Covered by `ReportPanel.test.tsx`.
 - [x] Add CSS for each component, either as a CSS module or as a `<style>` element
   adjacent to the component. Use only the tokens from `tokens.css`.
 - [ ] Verify: `npm run build -w apps/web` exits 0.
@@ -560,29 +563,56 @@ LanternBadge, Legend, LineGutter, TraceList, ReportPanel, SceneHeader)
 **Refs:** US-W9.1, US-W9.2, US-W9.3, US-W9.4, US-W9.5, US-W9.6, US-W9.7, US-W9.8
 **Goal:** audit and fix every accessibility criterion stated in requirements and design.
 
-- [ ] Confirm the skip-to-main-content link is the first tab stop and links to the
+- [x] Confirm the skip-to-main-content link is the first tab stop and links to the
   main content region.
-- [ ] Confirm focus is moved programmatically to the stage heading or first
+  (`accessibility.test.tsx`: first Tab lands on the link, `href` is `#main-content`,
+  and that id is the `<main>` element.)
+- [x] Confirm focus is moved programmatically to the stage heading or first
   interactive element on each stage transition.
-- [ ] Confirm all custom interactive elements carry the correct `role`, `aria-label`,
+  (Fixed: nothing moved focus before. `App` now focuses the stage heading when the
+  stage changes or a new run is added. `accessibility.test.tsx` walks import, review,
+  scenario, dead step, Replay and back to import.)
+- [x] Confirm all custom interactive elements carry the correct `role`, `aria-label`,
   `aria-expanded`, and `aria-pressed` attributes where applicable.
-- [ ] Confirm there are no modal dialogs. Rename and add-dependency use inline forms.
-- [ ] Confirm the live region `<div role="status" aria-live="polite" aria-atomic="true">`
+  (There are no custom interactive elements: every control is a native `button`,
+  `input`, `select`, `textarea` or `a`. There is no toggle or disclosure, so no
+  `aria-expanded` or `aria-pressed`. `accessibility.test.tsx` asserts no custom
+  interactive role, no positive `tabindex`, and neither attribute, on every stage.
+  `StepMarker` is a `role="img"` with an `aria-label`.)
+- [x] Confirm there are no modal dialogs. Rename and add-dependency use inline forms.
+  (`accessibility.test.tsx`: no `dialog`, `role="dialog"`, `role="alertdialog"` or
+  `aria-modal` on any stage; the rename input and every add form sit inside their
+  `.review-step` card.)
+- [x] Confirm the live region `<div role="status" aria-live="polite" aria-atomic="true">`
   is present in the DOM from initial render (not conditionally mounted).
-- [ ] Confirm all four trace labels are communicated by text, not by colour alone.
-- [ ] Confirm `GhostNode` renders "Missing dependency:" as visually hidden text.
-- [ ] Confirm `ThreadLine` broken state includes a `<title>` "Blocked transition".
-- [ ] Confirm `StepMarker` blocked state appends "(blocked)" to the aria-label.
-- [ ] Confirm `StepMarker` not-reached state uses the visible text "Not reached" (not
+  (`accessibility.test.tsx`: present before any action, the same node after the
+  whole flow, and it holds the blocked announcement.)
+- [x] Confirm all four trace labels are communicated by text, not by colour alone.
+  (`TraceList.test.tsx` checks each badge's text and `data-label`;
+  `accessibility.test.tsx` checks the legend names all four.)
+- [x] Confirm `GhostNode` renders "Missing dependency:" as visually hidden text.
+  (`accessibility.test.tsx` and `DeadStepStage.test.tsx`.)
+- [x] Confirm `ThreadLine` broken state includes a `<title>` "Blocked transition".
+  (`accessibility.test.tsx` and `DeadStepStage.test.tsx`.)
+- [x] Confirm `StepMarker` blocked state appends "(blocked)" to the aria-label.
+  (`StepMarker.test.tsx` and `DeadStepStage.test.tsx`.)
+- [x] Confirm `StepMarker` not-reached state uses the visible text "Not reached" (not
   "ghost").
-- [ ] Confirm `LineGutter` highlighted range has an `aria-label` including line
+  (`StepMarker.test.tsx` and `DeadStepStage.test.tsx`.)
+- [x] Confirm `LineGutter` highlighted range has an `aria-label` including line
   numbers.
-- [ ] Confirm lantern aria-label reads "Next action" (not "Next step").
-- [ ] Add or update tests in `RehearsalStage.test.tsx` and `DeadStepStage.test.tsx`
+  (`LineGutter.test.tsx` and `DeadStepStage.test.tsx`.)
+- [x] Confirm lantern aria-label reads "Next action" (not "Next step").
+  (Fixed: when the lantern was on the text area it had no label at all. The label
+  now holds the badge. `accessibility.test.tsx` checks the text on every stage.)
+- [x] Add or update tests in `RehearsalStage.test.tsx` and `DeadStepStage.test.tsx`
   to query by role and aria-label (not by CSS class) for every component that carries
   accessible state.
-- [ ] Confirm `prefers-reduced-motion` media query removes the `ghost-drift` animation
+- [x] Confirm `prefers-reduced-motion` media query removes the `ghost-drift` animation
   by checking the `reduced-motion.css` rule covers the keyframe.
+  (`accessibility.test.tsx` reads the CSS: the `*` rule sets `animation: none
+  !important`, and `ghost-drift` and `fog-drift` are set by plain rules that it
+  overrides.)
 - [ ] Verify: `npm test -w apps/web` exits 0.
 
 ---
@@ -593,25 +623,28 @@ LanternBadge, Legend, LineGutter, TraceList, ReportPanel, SceneHeader)
 **Goal:** a jsdom test that drives the full rehearsal loop on the cache-flush fixture
 and asserts history correctness.
 
-- [ ] Create `apps/web/tests/smoke.test.ts` using Vitest + jsdom +
-  `@testing-library/react`.
-- [ ] The test drives the following sequence entirely via dispatched actions (no DOM
-  interaction required; test the reducer directly or via a minimal React wrapper):
+- [x] Create `apps/web/tests/smoke.test.ts` using Vitest. It runs under the jsdom
+  environment from `vite.config.ts` and drives the reducer directly, so it does not
+  render a component.
+- [x] The test drives the following sequence entirely via dispatched actions:
   1. Load the cache-flush-drill fixture text (`SET_RAW_TEXT`, `SUBMIT_IMPORT`).
-  2. Accept all proposals (`ACCEPT_ALL_PROPOSALS`).
-  3. Run the sample scenario (`RUN_REHEARSAL` with `CACHE_FLUSH_SCENARIO`).
+  2. Accept all proposals (`ACCEPT_ALL_PROPOSALS`) and advance to the scenario stage.
+  3. Set the `CACHE_FLUSH_SCENARIO` name and toggles, then `RUN_REHEARSAL`.
   4. Assert the stage is `"dead-step"`, the blocked step title contains "flush
      permission", the `blockedAt.sourceLines` are non-null, and
      `blockedAt.missingDependencies` contains `cache-flush-permission`.
   5. Assert `state.history` has exactly one entry with `runNumber: 1`.
   6. Edit the document text to add `cache-flush-permission` to the available
-     resources section. Dispatch `SET_RAW_TEXT` with the modified text, then
-     `SUBMIT_IMPORT`.
-  7. Run rehearsal again (`RUN_REHEARSAL`).
+     resources table in the sample scenario. Dispatch `RETURN_TO_IMPORT`,
+     `SET_RAW_TEXT` with the modified text, then `SUBMIT_IMPORT`.
+  7. Accept all proposals again (a new revision discards the review), advance,
+     toggle `cache-flush-permission` as available in the scenario (the document
+     table does not feed the scenario), and `RUN_REHEARSAL`.
   8. Assert the stage is `"rehearsal"`, `currentTrace.outcome` is `"completed"`.
-  9. Assert `state.history` has exactly two entries.
+  9. Assert `state.history` has exactly two entries, and the first is unchanged.
   10. Assert `state.history[0].revisionId !== state.history[1].revisionId` (the
-      document change produced a new revision id).
+      document change produced a new revision id), and that each trace carries the
+      revision id of its own run.
   11. Assert export: `generateReport(state.history[1].trace, state.history[1].meta)`
       contains the disclaimer and contains no claim that production is safe.
 - [ ] Verify: `npm test -w apps/web` exits 0.

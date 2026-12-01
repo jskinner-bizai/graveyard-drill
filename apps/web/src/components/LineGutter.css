@@ -37,7 +37,7 @@
 }
 
 .line-gutter__row--highlighted {
-  background: rgba(196, 111, 111, 0.15);
+  background: var(--color-unresolved-highlight);
 }
 
 .line-gutter__row--highlighted .line-gutter__number {

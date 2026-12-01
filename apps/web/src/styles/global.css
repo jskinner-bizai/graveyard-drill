@@ -35,6 +35,22 @@ samp {
   font-size: var(--text-sm);
 }
 
+/* Text size floor: nothing renders below --text-sm (13px). Elements that browsers
+   shrink by default are raised to the floor. Every component class sets its size
+   from the type tokens, and all of those are at or above the floor. */
+input,
+select,
+textarea,
+button {
+  font-size: max(1em, var(--text-sm));
+}
+
+small,
+sub,
+sup {
+  font-size: max(0.85em, var(--text-sm));
+}
+
 :focus-visible {
   outline: 2px solid var(--color-lantern);
   outline-offset: 2px;

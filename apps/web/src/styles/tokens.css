@@ -1,5 +1,5 @@
 /*
- * tokens.css -- CSS custom properties for Graveyard Drill.
+ * tokens.css: CSS custom properties for Graveyard Drill.
  * Palette hex values are verified by apps/web/src/styles/tokens.ts (PALETTE_PAIRS).
  * Keep the hex values in sync with tokens.ts. tokens.ts is the source of truth.
  */
@@ -32,6 +32,17 @@
 
   --color-headstone: #2a3340;
   --color-headstone-top: #3d4f61;
+
+  /* Derived tokens. Values are mirrored in DERIVED_TOKENS in tokens.ts. */
+  --color-moon-fill: rgba(232, 201, 122, 0.18);
+  --color-fog-clear: rgba(10, 12, 15, 0);
+  --color-fog-mist: rgba(180, 200, 220, 0.04);
+  --color-fog-mist-faint: rgba(180, 200, 220, 0.03);
+  --color-observed-tint: #1d2833;
+  --color-assumed-tint: #242432;
+  --color-simulated-tint: #1f2a2a;
+  --color-unresolved-tint: #1d1b21;
+  --color-unresolved-highlight: #261b1d;
 
   /* Type scale */
   --font-heading: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;

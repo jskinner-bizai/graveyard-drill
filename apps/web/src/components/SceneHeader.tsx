@@ -1,6 +1,9 @@
 import "./SceneHeader.css";
 import { SCENE_PRODUCT_NAME, SCENE_TAGLINE } from "../copy.js";
 
+// The scene is a decorative SVG. The product name and tagline live in a sibling
+// header element, not in the SVG, so they scale with the type tokens and stay
+// readable to assistive technology.
 export function SceneHeader(): JSX.Element {
   return (
     <div className="scene-header">
@@ -19,7 +22,7 @@ export function SceneHeader(): JSX.Element {
           cx="790"
           cy="38"
           r="28"
-          fill="rgba(232,201,122,0.18)"
+          fill="var(--color-moon-fill)"
           stroke="var(--color-lantern)"
           strokeOpacity="0.5"
           strokeWidth="1.5"
@@ -55,10 +58,10 @@ export function SceneHeader(): JSX.Element {
 
       <div className="scene-header__fog" aria-hidden="true" />
 
-      <div className="scene-header__title-block">
-        <p className="scene-header__title">{SCENE_PRODUCT_NAME}</p>
+      <header className="scene-header__title-block">
+        <h1 className="scene-header__title">{SCENE_PRODUCT_NAME}</h1>
         <p className="scene-header__tagline">{SCENE_TAGLINE}</p>
-      </div>
+      </header>
     </div>
   );
 }

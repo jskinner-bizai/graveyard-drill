@@ -25,10 +25,10 @@
   inset: 0;
   background: linear-gradient(
     to right,
-    rgba(10, 12, 15, 0) 0%,
-    rgba(180, 200, 220, 0.04) 40%,
-    rgba(10, 12, 15, 0) 70%,
-    rgba(180, 200, 220, 0.03) 100%
+    var(--color-fog-clear) 0%,
+    var(--color-fog-mist) 40%,
+    var(--color-fog-clear) 70%,
+    var(--color-fog-mist-faint) 100%
   );
   background-size: 200% 100%;
   animation: fog-drift 18s linear infinite;

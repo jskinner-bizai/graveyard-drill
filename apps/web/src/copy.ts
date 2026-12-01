@@ -50,7 +50,6 @@ export const REHEARSAL_COMPLETED = "All steps completed. No missing dependencies
 export const REHEARSAL_BLOCKED = "Rehearsal stopped. See the blocked step below.";
 export const REHEARSAL_DISCLAIMER =
   "A passing rehearsal does not mean production is safe.";
-export const REHEARSAL_HISTORY_HEADING = "Earlier runs";
 export const REHEARSAL_BTN_REPLAY = "Replay";
 export const REHEARSAL_REPLAY_PASS =
   "Replay passed. No missing dependencies found. A passing rehearsal does not mean production is safe.";
@@ -85,6 +84,25 @@ export const REPORT_BTN_COPY = "Copy report";
 export const REPORT_STATUS_COPIED = "Copied.";
 export const REPORT_STATUS_DOWNLOADED = "Downloaded.";
 
+// Text of the exported report file. The disclaimer sentence is REHEARSAL_DISCLAIMER,
+// so the screen and the file cannot drift apart. Each sentence sits on its own line.
+export const REPORT_TITLE = "Graveyard Drill: Rehearsal Report";
+export const REPORT_FIELD_RUNBOOK = "Runbook";
+export const REPORT_FIELD_SCENARIO = "Scenario";
+export const REPORT_FIELD_REVISION = "Revision";
+export const REPORT_FIELD_STEPS = "Steps";
+export const REPORT_FIELD_STEP = "Step";
+export const REPORT_FIELD_TITLE = "Title";
+export const REPORT_FIELD_LINES = "Lines";
+export const REPORT_FIELD_MISSING = "Missing";
+export const REPORT_HEADING_TRACE = "Trace:";
+export const REPORT_HEADING_BLOCKED = "Blocked:";
+export const REPORT_HEADING_OUTCOME = "Outcome:";
+export const REPORT_HEADING_DISCLAIMER = "Disclaimer:";
+export const REPORT_SIMULATION_NOTE = "This report describes a simulation only.";
+export const REPORT_VERIFY_NOTE =
+  "Verify assumptions against the real environment before acting on this runbook.";
+
 export const LANTERN_ARIA = "Next action";
 export const GHOST_ARIA_PREFIX = "Missing dependency:";
 export const FOCUS_SKIP = "Skip to main content";
@@ -109,12 +127,48 @@ export const ANNOUNCE_DOWNLOADED = "Report file downloaded.";
 
 export const NOT_REACHED = "Not reached";
 export const BLOCKED_HERE = "Blocked here.";
-export const PASSED = "Passed";
 export const BLOCKED_TRANSITION_TITLE = "Blocked transition";
+
+// The four trace labels, as shown in the legend.
+export const TRACE_LABEL_OBSERVED = "Observed";
+export const TRACE_LABEL_ASSUMED = "Assumed";
+export const TRACE_LABEL_SIMULATED = "Simulated";
+export const TRACE_LABEL_UNRESOLVED = "Unresolved";
+
+// StepMarker state words, used inside the aria-label.
+export const STEP_STATE_BLOCKED = "blocked";
+export const STEP_STATE_NOT_REACHED = "not reached";
+export const STEP_STATE_PASSED = "passed";
+export const STEP_STATE_CURRENT = "current";
+
+// StepMarker aria-label. stateLabel is null for the default state.
+export function STEP_MARKER_ARIA(index: number, title: string, stateLabel: string | null): string {
+  const base = `Step ${String(index)}: ${title}`;
+  return stateLabel === null ? base : `${base} (${stateLabel})`;
+}
+
+// Dependency kind tag, as in "(resource)".
+export function DEP_KIND_TAG(kind: string): string {
+  return `(${kind})`;
+}
+
+// Trace entry dependency, as in "(resource: cache-host-reachable)".
+export function TRACE_DEP(kind: string, name: string): string {
+  return `(${kind}: ${name})`;
+}
+
+// Source line of a proposed dependency, as in "line 12".
+export function REVIEW_SOURCE_LINE(n: number): string {
+  return `line ${String(n)}`;
+}
 
 // App shell strings
 export const APP_NAV_LABEL = "Stage progress";
 export const APP_REVISION_LABEL = "Revision";
+
+export function APP_REVISION_BAR(revisionId: string): string {
+  return `${APP_REVISION_LABEL}: ${revisionId}`;
+}
 
 // SceneHeader strings
 export const SCENE_PRODUCT_NAME = "Graveyard Drill";

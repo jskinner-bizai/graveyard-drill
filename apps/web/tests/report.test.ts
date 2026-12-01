@@ -1,8 +1,8 @@
-// report.test.ts: verify that buildReportText equals generateReport for a shown trace.
+// report.test.ts: the exported report text and its file name.
 
 import { describe, it, expect } from "vitest";
-import { generateReport } from "@graveyard-drill/engine";
 import { buildReportText, reportFileName } from "../src/report.js";
+import { REHEARSAL_DISCLAIMER, REPORT_TITLE } from "../src/copy.js";
 import type { HistoryEntry } from "../src/session/types.js";
 import type { Trace, ReportMetadata } from "@graveyard-drill/engine";
 
@@ -50,22 +50,59 @@ function makeEntry(trace: Trace): HistoryEntry {
 }
 
 describe("buildReportText", () => {
-  it("equals generateReport for a completed trace", () => {
-    const entry = makeEntry(completedTrace);
-    expect(buildReportText(entry)).toBe(generateReport(completedTrace, meta));
+  it("starts with the title from copy.ts, which uses a colon", () => {
+    const text = buildReportText(makeEntry(completedTrace));
+    expect(REPORT_TITLE).toBe("Graveyard Drill: Rehearsal Report");
+    expect(text.split("\n")[0]).toBe(REPORT_TITLE);
   });
 
-  it("equals generateReport for a blocked trace", () => {
+  it("carries the disclaimer sentence from copy.ts on one line", () => {
+    for (const trace of [completedTrace, blockedTrace]) {
+      const lines = buildReportText(makeEntry(trace)).split("\n");
+      expect(lines).toContain(REHEARSAL_DISCLAIMER);
+    }
+    expect(REHEARSAL_DISCLAIMER).toBe("A passing rehearsal does not mean production is safe.");
+  });
+
+  it("only says 'production is safe' as part of the disclaimer", () => {
+    const text = buildReportText(makeEntry(completedTrace));
+    const lower = text.toLowerCase();
+    expect(lower.split("production is safe")).toHaveLength(2);
+    expect(lower).toContain("does not mean production is safe");
+  });
+
+  it("uses no double hyphen as a dash anywhere in the text", () => {
+    for (const trace of [completedTrace, blockedTrace]) {
+      expect(buildReportText(makeEntry(trace))).not.toContain("--");
+    }
+  });
+
+  it("lists the trace entries, with the dependency on entries that have one", () => {
+    const text = buildReportText(makeEntry(blockedTrace));
+    expect(text).toContain('[Simulated ] step-1   "Step one"');
+    expect(text).toContain('[Unresolved] step-2   "Step two"');
+    expect(text).toContain("(resource: dep-x)");
+  });
+
+  it("names the blocked step, its source lines and the missing dependency", () => {
+    const text = buildReportText(makeEntry(blockedTrace));
+    expect(text).toContain("Runbook : Test Runbook");
+    expect(text).toContain("Revision: def456");
+    expect(text).toContain("Step    : step-2");
+    expect(text).toContain("Title   : Step two");
+    expect(text).toContain("Lines   : 10-15");
+    expect(text).toContain("  - dep-x (resource)");
+  });
+
+  it("says all steps completed for a completed trace, with no Blocked section", () => {
+    const text = buildReportText(makeEntry(completedTrace));
+    expect(text).toContain("All steps completed. No missing dependencies found.");
+    expect(text).not.toContain("Blocked:");
+  });
+
+  it("gives the same text for the same entry", () => {
     const entry = makeEntry(blockedTrace);
-    const blockedMeta: ReportMetadata = { ...meta, scenarioName: "blocked-scenario" };
-    const entryBlocked: HistoryEntry = { ...entry, trace: blockedTrace, meta: blockedMeta };
-    expect(buildReportText(entryBlocked)).toBe(generateReport(blockedTrace, blockedMeta));
-  });
-
-  it("contains the disclaimer", () => {
-    const entry = makeEntry(completedTrace);
-    expect(buildReportText(entry)).toContain("does not mean");
-    expect(buildReportText(entry)).toContain("production is safe");
+    expect(buildReportText(entry)).toBe(buildReportText(entry));
   });
 });
 

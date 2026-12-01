@@ -1,4 +1,4 @@
-import { useReducer, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { SceneHeader } from "./components/SceneHeader.js";
 import { ImportStage } from "./stages/ImportStage.js";
 import { ReviewStage } from "./stages/ReviewStage.js";
@@ -13,7 +13,7 @@ import {
   STAGE_TRAIL_SCENARIO,
   STAGE_TRAIL_REHEARSE,
   APP_NAV_LABEL,
-  APP_REVISION_LABEL,
+  APP_REVISION_BAR,
 } from "./copy.js";
 import { selectViewedEntry } from "./session/selectors.js";
 import type { Stage } from "./session/types.js";
@@ -36,6 +36,22 @@ function trailCurrent(stage: Stage): string {
 export default function App(): JSX.Element {
   const [state, dispatch] = useReducer(reduce, initialState);
   const [liveText, setLiveText] = useState("");
+  const mainRef = useRef<HTMLElement>(null);
+
+  // Move focus to the stage heading when the screen changes: a new stage, or a new
+  // run on the same stage (Replay). The first render is left alone so the skip link
+  // stays the first tab stop. Comparing against the previous key (not a first-run
+  // flag) keeps this correct when StrictMode runs effects twice.
+  const focusKey = `${state.stage}:${String(state.history.length)}`;
+  const previousFocusKey = useRef(focusKey);
+  useEffect(() => {
+    if (previousFocusKey.current === focusKey) return;
+    previousFocusKey.current = focusKey;
+    const heading = mainRef.current?.querySelector<HTMLElement>(".stage-heading");
+    if (heading === null || heading === undefined) return;
+    heading.tabIndex = -1;
+    heading.focus();
+  }, [focusKey]);
 
   function handleAnnounce(msg: string): void {
     setLiveText(msg);
@@ -98,7 +114,7 @@ export default function App(): JSX.Element {
 
       <SceneHeader />
 
-      <main id="main-content">
+      <main id="main-content" ref={mainRef}>
         <nav aria-label={APP_NAV_LABEL}>
           <ol className="stage-trail">
             {STAGE_TRAIL.map((item) => {
@@ -117,9 +133,7 @@ export default function App(): JSX.Element {
         </nav>
 
         {state.parsed !== null && (
-          <p className="revision-bar">
-            {APP_REVISION_LABEL}: <span>{state.parsed.revisionId}</span>
-          </p>
+          <p className="revision-bar">{APP_REVISION_BAR(state.parsed.revisionId)}</p>
         )}
 
         {renderStage()}

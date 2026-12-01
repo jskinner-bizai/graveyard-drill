@@ -19,5 +19,4 @@
 .report-panel__status {
   font-size: var(--text-sm);
   color: var(--color-simulated);
-  min-height: 1.5em;
 }

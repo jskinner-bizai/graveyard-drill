@@ -60,10 +60,20 @@ apps/web/
     RehearsalStage.test.tsx
     DeadStepStage.test.tsx
     App.test.tsx            click-through of the full loop, lantern uniqueness per click
-    report.test.ts          exported report equals generateReport for shown trace
+    report.test.ts          exported report: title with a colon, one line disclaimer from copy.ts
     lantern.test.ts         lantern invariant: exactly one action at a time
     properties.test.ts      fast-check: extractor + replay + history invariants
-    smoke.test.ts           jsdom full-loop test against cache-flush-drill fixture
+    smoke.test.ts           reducer-level full loop against cache-flush-drill fixture
+    TraceList.test.tsx      every entry shows its own badge, title and dependency
+    StepMarker.test.tsx     one class and one aria-label per state, hover and glow rules
+    SceneHeader.test.tsx    sibling header with name and tagline, decorative SVG, moon token
+    ReportPanel.test.tsx    two buttons, no empty status element, status after Copy
+    accessibility.test.tsx  skip link, focus on stage change, native controls, no dialogs,
+                            live region, lantern label, text for state, reduced motion
+    styleRules.test.ts      no raw colour outside token files, 13px floor, tokens.css in step
+                            with tokens.ts
+    readSource.ts           reads CSS and TSX source from disk with node:fs; Vitest returns an
+                            empty string for CSS imported with ?raw
 ```
 
 ---
@@ -207,6 +217,9 @@ the stage field.
 Both `RehearsalStage` and `DeadStepStage` render a `RunHistory` component that lists
 all history entries newest-first. Each entry is a button that dispatches
 `SELECT_HISTORY_ENTRY`. The currently viewed entry is marked `aria-current="true"`.
+The list is headed "Run history" (`HISTORY_HEADING`), which is true with one run or
+many, and it is shown even when it holds only the current run, so that run stays
+selectable (US-W6.3, US-W6.4).
 
 When `state.viewingRun` is non-null, both result screens show a notice paragraph
 (the `VIEWING_RUN_NOTICE` copy string) and a "Back to latest run" button (id
@@ -376,6 +389,30 @@ decorative alternatives that hide meaning.
 --color-headstone-top #3d4f61    Step marker top edge
 ```
 
+#### Derived tokens
+
+These are defined in `tokens.css` and mirrored in `DERIVED_TOKENS` in `tokens.ts`;
+`styleRules.test.ts` checks that the two files agree. No raw colour value (hex,
+`rgb()`, `rgba()`, `hsl()`) appears anywhere in `apps/web/src` outside `tokens.css` and
+`tokens.ts`; that test checks it too, over every `.css`, `.ts` and `.tsx` file.
+
+```
+--color-moon-fill            rgba(232, 201, 122, 0.18)  Moon disc in the header scene (no text on it)
+--color-fog-clear            rgba(10, 12, 15, 0)        Fog gradient stops
+--color-fog-mist             rgba(180, 200, 220, 0.04)
+--color-fog-mist-faint       rgba(180, 200, 220, 0.03)
+--color-observed-tint        #1d2833    Trace badge background (observed at 12% over surface)
+--color-assumed-tint         #242432    (assumed at 12% over surface)
+--color-simulated-tint       #1f2a2a    (simulated at 12% over surface)
+--color-unresolved-tint      #1d1b21    (unresolved at 6% over surface)
+--color-unresolved-highlight #261b1d    Highlighted source lines (unresolved at 15% over bg)
+```
+
+The unresolved badge tint uses 6% instead of 12% because the label colour on a 12%
+tint drops to about 4.4:1. The tints that sit behind text, and the fog at its
+brightest point behind the scene title, have rows in `PALETTE_PAIRS`. The moon has
+no text on it, so it has none.
+
 #### Contrast ratios (WCAG formula, all values verified)
 
 Ratios listed as: on bg (#0a0c0f) / on surface (#12161c) / on raised (#1a2029) / on headstone (#2a3340).
@@ -446,6 +483,9 @@ Three system font stacks are used. No web fonts are loaded.
 ```
 
 The minimum text size is 13px anywhere in the app. No text is rendered smaller.
+`global.css` raises form controls and `small`, `sub`, `sup` to the floor with
+`max(..., var(--text-sm))`, every other font size is a type token, and
+`styleRules.test.ts` checks both.
 
 ```
 --text-sm:    0.8125rem  / 13px   line-height 1.5   (line numbers, secondary labels)
@@ -498,21 +538,25 @@ Dimensions: full page width, 160px tall at desktop, 100px tall at mobile.
 
 Structure:
 1. A `<rect>` background in `--color-bg`.
-2. A low moon: `<circle>` near top-right, radius 28px, fill `rgba(232,201,122,0.18)`,
+2. A low moon: `<circle>` near top-right, radius 28px, fill `--color-moon-fill`,
    stroke `--color-lantern` at opacity 0.5.
 3. A fence silhouette: a horizontal `<polyline>` of vertical pickets drawn with
    `--color-border-strong` near the bottom of the SVG.
 4. Headstone silhouettes: five to eight `<rect>` or `<path>` elements of varying
    heights behind the fence, fill `--color-headstone`, slightly randomised widths
    (20-32px) and heights (32-56px). These are static decorative shapes.
-5. Product name: `<text>` "Graveyard Drill" in `--font-heading`, `--text-2xl`,
-   `--color-text-primary`, positioned at approximately left 48px, vertically centred.
-6. Tagline: `<text>` "Find the dead step before the real outage." in `--font-ui`,
-   `--text-sm`, `--color-text-secondary`, positioned directly below the product name.
 
-The SVG is `focusable="false"` and `aria-hidden="true"`. The product name and tagline
-are also rendered as visible text in a sibling `<header>` element for screen readers
-and search engines; the SVG versions are supplementary.
+The SVG carries no text. It is `focusable="false"` and `aria-hidden="true"`.
+
+The product name and tagline are a sibling `<header>` element placed over the scene
+with CSS. The name is an `<h1>` in `--font-heading` at `--text-2xl`,
+`--color-text-primary`. The tagline is a `<p>` in `--font-ui` at `--text-sm`,
+`--color-text-secondary`, directly below it. The header sits at 48px from the left
+on desktop and `--space-4` on mobile.
+
+Why the text is not in the SVG: the SVG is scaled to fit the page, so text inside it
+shrinks with the scene and falls below the 13px floor on narrow screens. Text in the
+header element uses the type tokens and stays at a fixed size.
 
 ### Fog layer
 
@@ -524,10 +568,10 @@ A `<div class="fog-layer">` placed over the header scene with CSS:
   inset: 0;
   background: linear-gradient(
     to right,
-    rgba(10,12,15,0) 0%,
-    rgba(180,200,220,0.04) 40%,
-    rgba(10,12,15,0) 70%,
-    rgba(180,200,220,0.03) 100%
+    var(--color-fog-clear) 0%,
+    var(--color-fog-mist) 40%,
+    var(--color-fog-clear) 70%,
+    var(--color-fog-mist-faint) 100%
   );
   animation: fog-drift 18s linear infinite;
   pointer-events: none;
@@ -638,24 +682,38 @@ The lantern badge button also carries `data-lantern="true"` and a CSS rule
 
 A rectangular element with rounded top corners resembling a headstone. 48px wide,
 64px tall at desktop. Uses the headstone SVG shapes defined above. The step index
-number is in `--text-sm` bold in `--font-mono`, centered. On hover: border brightens
-to `--color-thread-active`. On focus: `outline: 2px solid var(--color-lantern)`.
-Aria-label: "Step N: [title]".
+number is in `--text-sm` bold in `--font-mono`, centered. The element has
+`role="img"` and the aria-label "Step N: [title]", with the state word appended in
+parentheses for every state except default. It is not interactive, so it is not
+focusable and has no focus style.
+
+All colour comes from CSS classes, never from inline attributes. The element carries
+`step-marker` and one class per state, `step-marker--default`, `--completed`,
+`--blocked`, `--not-reached` and `--current`. The stone path carries
+`step-marker__stone`.
 
 States:
-- Default: headstone colours above.
-- Completed (Simulated in trace): top border becomes `--color-simulated`, visible
-  text "Passed" in a visually hidden span.
-- Blocked: headstone uses blocked variant with crack SVG; top border becomes
+- Default: headstone colours above. On hover the border brightens to
+  `--color-thread-active`.
+- Completed (Simulated in trace): border becomes `--color-simulated`. The aria-label
+  ends with "(passed)". The label already carries the state, so there is no separate
+  hidden "Passed" span.
+- Blocked: headstone uses blocked variant with crack SVG; border becomes
   `--color-unresolved`; visible text "Blocked here." below the stone; aria-label
-  appended with "(blocked)".
-- Not reached: headstone uses not-reached variant; fill `--color-ghost-fill`;
-  opacity 0.5; visible text "Not reached" below the stone. This state is distinct from
-  ghost. Ghost is a GhostNode (missing dependency), not a StepMarker state.
-- Current (lantern rests here): top border becomes `--color-lantern`, faint glow
-  `box-shadow: 0 0 8px var(--color-lantern-glow)`.
+  ends with "(blocked)".
+- Not reached: headstone uses not-reached variant; fill `--color-ghost-fill`; the
+  stone is drawn at opacity 0.5 (the number and the label text stay at full strength
+  so they keep their contrast); visible text "Not reached" below the stone; aria-label
+  ends with "(not reached)". This state is distinct from ghost. Ghost is a GhostNode
+  (missing dependency), not a StepMarker state.
+- Current (lantern rests here): border becomes `--color-lantern`, and a faint glow
+  `filter: drop-shadow(0 0 8px var(--color-lantern-glow))` on the SVG. A
+  `box-shadow` would draw a rectangle around an arch-shaped stone, so the glow is a
+  drop shadow. The aria-label ends with "(current)". No screen passes this state
+  today; it is covered by `StepMarker.test.tsx`.
 
-Each state has an aria-label that includes the state name in text.
+Hover on completed, blocked and current keeps the state colour and thickens the
+border from 2 to 3. Turning those borders teal on hover would hide the state.
 
 ### ThreadLine
 
@@ -698,6 +756,10 @@ a `--color-lantern-glow` box shadow.
 
 Only one element in the DOM carries `data-lantern="true"` at any time.
 
+When the lantern is on the runbook text area, the lantern icon and the hidden
+"Next action" text sit in the visible label above the text area, which is the
+text area's accessible name. The text area has no `aria-label` of its own.
+
 ### Legend
 
 A compact row (or column on narrow viewports) of four labelled swatches, one per
@@ -725,21 +787,30 @@ An ordered list (`<ol>`) of trace entries. Each item contains:
 - A label badge: a `<span>` with `data-label="[Observed|Assumed|Simulated|Unresolved]"`,
   coloured by the CSS rule matching the data attribute, and containing the label text.
 - The step title.
-- Optionally the dependency name and kind, in parentheses.
+- Optionally the dependency name and kind, in parentheses ("(resource: name)").
 
-Steps after the blocked step carry the visible text "Not reached" and reduced opacity.
-They are not labelled ghost.
+The component takes only `entries`. It renders every entry it is given, each with its
+own badge, title and dependency, and it does not interpret them. The engine emits no
+entries for steps after the blocked step, so there is nothing to dim. A blocked step
+that has a satisfied dependency before the missing one, or two missing dependencies,
+shows one badge per entry (for example Observed then Unresolved, or Unresolved twice).
+"Not reached" is shown by the StepMarker of each later step, not by the trace list.
 
 The list is not a table; it is a styled `<ol>` for correct screen reader announcement.
 
 ### ReportPanel
 
 A `<section>` containing two buttons: "Export report" and "Copy report". Below the
-buttons, a status `<p>` with `role="status"` and `aria-live="polite"` that shows
-"Copied." or "Downloaded." briefly after each action. The panel does not render the
+buttons, a status `<p>` shows "Copied." or "Downloaded." for three seconds after each
+action. The `<p>` is rendered only while it has a message, so an idle panel has no
+empty element. It has no live-region role of its own: `ReportPanel` calls `onAnnounce`
+and the live region in `App` speaks the message once. The panel does not render the
 disclaimer. Each result screen renders `REHEARSAL_DISCLAIMER` once, next to the
-outcome, so it is always visible before the user exports. The exported report text
-carries its own disclaimer from the engine.
+outcome, so it is always visible before the user exports. The exported report text is
+built by `buildReportText` in `apps/web/src/report.ts`, not by the engine's
+`generateReport`. It takes its title (`REPORT_TITLE`, with a colon) and its disclaimer
+sentence (`REHEARSAL_DISCLAIMER`, the same constant the screens use) from `copy.ts`.
+The sentence is on one line of its own, and the text has no double hyphen dashes.
 
 ---
 
@@ -792,7 +863,6 @@ dry: a tired, kind on-call engineer, not a product page.
 | REHEARSAL_COMPLETED | "All steps completed. No missing dependencies found." |
 | REHEARSAL_BLOCKED | "Rehearsal stopped. See the blocked step below." |
 | REHEARSAL_DISCLAIMER | "A passing rehearsal does not mean production is safe." |
-| REHEARSAL_HISTORY_HEADING | "Earlier runs" |
 | REHEARSAL_BTN_REPLAY | "Replay" |
 | REHEARSAL_REPLAY_PASS | "Replay passed. No missing dependencies found. A passing rehearsal does not mean production is safe." |
 | REHEARSAL_NO_DATA | "No rehearsal data." |
@@ -811,6 +881,12 @@ dry: a tired, kind on-call engineer, not a product page.
 | REPORT_BTN_COPY | "Copy report" |
 | REPORT_STATUS_COPIED | "Copied." |
 | REPORT_STATUS_DOWNLOADED | "Downloaded." |
+| REPORT_TITLE | "Graveyard Drill: Rehearsal Report" |
+| REPORT_FIELD_RUNBOOK, REPORT_FIELD_SCENARIO, REPORT_FIELD_REVISION, REPORT_FIELD_STEPS | "Runbook", "Scenario", "Revision", "Steps" |
+| REPORT_FIELD_STEP, REPORT_FIELD_TITLE, REPORT_FIELD_LINES, REPORT_FIELD_MISSING | "Step", "Title", "Lines", "Missing" |
+| REPORT_HEADING_TRACE, REPORT_HEADING_BLOCKED, REPORT_HEADING_OUTCOME, REPORT_HEADING_DISCLAIMER | "Trace:", "Blocked:", "Outcome:", "Disclaimer:" |
+| REPORT_SIMULATION_NOTE | "This report describes a simulation only." |
+| REPORT_VERIFY_NOTE | "Verify assumptions against the real environment before acting on this runbook." |
 | LANTERN_ARIA | "Next action" |
 | GHOST_ARIA_PREFIX | "Missing dependency:" |
 | FOCUS_SKIP | "Skip to main content" |
@@ -820,15 +896,32 @@ dry: a tired, kind on-call engineer, not a product page.
 | STAGE_TRAIL_REHEARSE | "Rehearse" |
 | APP_NAV_LABEL | "Stage progress" |
 | APP_REVISION_LABEL | "Revision" |
+| APP_REVISION_BAR | "{APP_REVISION_LABEL}: {revisionId}" |
 | SCENE_PRODUCT_NAME | "Graveyard Drill" |
 | SCENE_TAGLINE | "Find the dead step before the real outage." |
 | NOT_REACHED | "Not reached" |
 | BLOCKED_HERE | "Blocked here." |
-| PASSED | "Passed" |
 | BLOCKED_TRANSITION_TITLE | "Blocked transition" |
+| TRACE_LABEL_OBSERVED | "Observed" |
+| TRACE_LABEL_ASSUMED | "Assumed" |
+| TRACE_LABEL_SIMULATED | "Simulated" |
+| TRACE_LABEL_UNRESOLVED | "Unresolved" |
+| STEP_STATE_BLOCKED | "blocked" |
+| STEP_STATE_NOT_REACHED | "not reached" |
+| STEP_STATE_PASSED | "passed" |
+| STEP_STATE_CURRENT | "current" |
+| STEP_MARKER_ARIA | "Step {n}: {title}" and, when the state is not default, "Step {n}: {title} ({state})" |
+| DEP_KIND_TAG | "({kind})" |
+| TRACE_DEP | "({kind}: {name})" |
+| REVIEW_SOURCE_LINE | "line {n}" |
 | LINE_GUTTER_ARIA | "Source passage, lines {start} to {end}" |
 | VIEWING_RUN_NOTICE | "Viewing run {n}, an earlier run. The runbook text shown here is the snapshot from that run." |
 | VIEWING_BACK_TO_LATEST | "Back to latest run" |
+
+Two user-visible strings live outside `copy.ts` because they are data, not interface
+copy: the `<title>` in `index.html` (static HTML cannot import a module) and the
+sample scenario names in `fixtures.ts`, which appear in the scenario name field only
+when a fixture is loaded.
 
 ---
 
@@ -927,14 +1020,14 @@ forAll(historyEntry) =>
 (`ParsedStep` has no `revisionId` field; the binding is stated at the level of
 `ParsedRunbook` via `parseRunbook(entry.rawText).revisionId`.)
 
-### PW-4 Report equality
+### PW-4 Report determinism
 
-The exported report string equals `generateReport(trace, meta)` for the same trace
-and meta every time.
+The exported report string is a pure function of the history entry: building it twice
+from the same entry gives the same string.
 
 ```
-forAll(trace, meta) =>
-  generateReport(trace, meta) === generateReport(trace, meta)
+forAll(historyEntry) =>
+  buildReportText(entry) === buildReportText(entry)
 ```
 
 ### PW-5 Lantern uniqueness
@@ -950,8 +1043,11 @@ of elements with `data-lantern="true"` is exactly 1 in each rendered tree.)
 ## Accessibility implementation notes
 
 - A skip-navigation link "Skip to main content" is the first focusable element.
-- Focus is managed programmatically on stage transitions: when a new stage mounts,
-  focus moves to the stage heading or the first interactive element.
+- Focus is managed programmatically on stage transitions: when the stage changes, or
+  when a new run is added on the same stage (Replay), `App` moves focus to the stage
+  heading (`.stage-heading`, given `tabindex="-1"`). The first render is left alone so
+  the skip link stays the first tab stop. Selecting a run in the history list does not
+  move focus.
 - There are no modal dialogs. Rename and add-dependency are inline forms inside the
   step card. No focus-trap logic is needed.
 - The live region for rehearsal outcome is a `<div role="status" aria-live="polite"

@@ -14,6 +14,9 @@ interface ReportPanelProps {
   onAnnounce: (msg: string) => void;
 }
 
+// The panel holds two buttons. The status line is rendered only while there is a
+// message to show, so an idle panel has no empty element. Screen readers hear the
+// message through the live region in App, which onAnnounce feeds.
 export function ReportPanel({ entry, onAnnounce }: ReportPanelProps): JSX.Element {
   const [status, setStatus] = useState("");
 
@@ -55,9 +58,7 @@ export function ReportPanel({ entry, onAnnounce }: ReportPanelProps): JSX.Elemen
           {REPORT_BTN_COPY}
         </button>
       </div>
-      <p className="report-panel__status" role="status" aria-live="polite">
-        {status}
-      </p>
+      {status !== "" && <p className="report-panel__status">{status}</p>}
     </section>
   );
 }

@@ -1,6 +1,6 @@
 import "./RunHistory.css";
 import {
-  REHEARSAL_HISTORY_HEADING,
+  HISTORY_HEADING,
   HISTORY_ENTRY,
   HISTORY_CURRENT,
   HISTORY_OLDER,
@@ -22,7 +22,7 @@ export function RunHistory({ state, dispatch }: RunHistoryProps): JSX.Element | 
 
   return (
     <div className="run-history">
-      <h3 className="run-history__heading">{REHEARSAL_HISTORY_HEADING}</h3>
+      <h3 className="run-history__heading">{HISTORY_HEADING}</h3>
       <ul className="run-history__list">
         {history.map((he) => {
           // Viewing latest when viewingRun is null and this is the latest entry.

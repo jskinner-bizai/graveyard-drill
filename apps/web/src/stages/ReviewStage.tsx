@@ -25,6 +25,8 @@ import {
   REVIEW_BTN_SAVE,
   REVIEW_BTN_CANCEL,
   REVIEW_RENAME_ARIA,
+  DEP_KIND_TAG,
+  REVIEW_SOURCE_LINE,
 } from "../copy.js";
 import {
   selectAllReviewed,
@@ -115,8 +117,8 @@ function StepCard({ rs, index, dispatch }: StepCardProps): JSX.Element {
             return (
               <div key={pi} className="review-step__dep-row">
                 <span className="review-step__dep-name">{p.name}</span>
-                <span className="review-step__dep-kind">({p.kind})</span>
-                <span className="review-step__dep-line">line {String(p.sourceLine)}</span>
+                <span className="review-step__dep-kind">{DEP_KIND_TAG(p.kind)}</span>
+                <span className="review-step__dep-line">{REVIEW_SOURCE_LINE(p.sourceLine)}</span>
                 <button
                   type="button"
                   className="btn"
@@ -161,7 +163,7 @@ function StepCard({ rs, index, dispatch }: StepCardProps): JSX.Element {
               ) : (
                 <>
                   <span className="review-step__dep-name">{d.name}</span>
-                  <span className="review-step__dep-kind">({d.kind})</span>
+                  <span className="review-step__dep-kind">{DEP_KIND_TAG(d.kind)}</span>
                   <button
                     type="button"
                     className="btn"

@@ -141,7 +141,7 @@ export function RehearsalStage({ dispatch, state, onAnnounce }: RehearsalStagePr
 
         <div className="graveyard-layout__detail">
           <Legend />
-          <TraceList entries={trace.entries} blockedStepId={blockedStepId} />
+          <TraceList entries={trace.entries} />
 
           <div className="rehearsal-stage__actions">
             <button

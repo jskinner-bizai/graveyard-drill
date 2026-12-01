@@ -69,18 +69,23 @@ export function ImportStage({ dispatch, state }: ImportStageProps): JSX.Element 
         </button>
       </div>
 
-      <label>
-        <span className="sr-only">{IMPORT_TEXTAREA_LABEL}</span>
+      <div className="import-stage__field">
+        <label htmlFor="runbook-input" className="import-stage__label">
+          {lanternTarget === "runbook-input" ? (
+            <LanternBadge>{IMPORT_TEXTAREA_LABEL}</LanternBadge>
+          ) : (
+            IMPORT_TEXTAREA_LABEL
+          )}
+        </label>
         <textarea
           id="runbook-input"
           className="import-stage__textarea"
-          aria-label={IMPORT_TEXTAREA_LABEL}
           value={state.rawText}
           onChange={handleTextChange}
           data-lantern={lanternTarget === "runbook-input" ? "true" : undefined}
           spellCheck={false}
         />
-      </label>
+      </div>
 
       {isEmpty && (
         <p className="import-stage__empty-state">{IMPORT_EMPTY_STATE}</p>

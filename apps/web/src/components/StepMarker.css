@@ -1,4 +1,4 @@
-/* StepMarker.css: headstone-style step node. */
+/* StepMarker.css: headstone-style step node. One class per state. */
 
 .step-marker {
   display: flex;
@@ -11,18 +11,74 @@
 
 .step-marker__svg {
   display: block;
-  transition: filter 0.2s;
 }
 
-.step-marker:hover .step-marker__svg,
-.step-marker:focus-within .step-marker__svg {
-  filter: brightness(1.2);
+/* Default stone. */
+.step-marker__stone {
+  fill: var(--color-headstone);
+  stroke: var(--color-headstone-top);
+  stroke-width: 2;
+  transition: stroke 0.2s, stroke-width 0.2s;
 }
 
-.step-marker__svg:focus {
-  outline: 2px solid var(--color-lantern);
-  outline-offset: 2px;
-  border-radius: 4px;
+.step-marker__index {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: bold;
+  fill: var(--color-text-primary);
+}
+
+.step-marker__crack {
+  stroke: var(--color-unresolved);
+  stroke-width: 1.5;
+  fill: none;
+  opacity: 0.7;
+}
+
+/* Completed: simulated top border. */
+.step-marker--completed .step-marker__stone {
+  stroke: var(--color-simulated);
+}
+
+/* Blocked: unresolved border, lantern number. */
+.step-marker--blocked .step-marker__stone {
+  stroke: var(--color-unresolved);
+}
+
+.step-marker--blocked .step-marker__index {
+  fill: var(--color-lantern);
+}
+
+/* Not reached: ghost fill, dimmed stone. The label text stays at full strength. */
+.step-marker--not-reached .step-marker__stone {
+  fill: var(--color-ghost-fill);
+  stroke: var(--color-ghost-border);
+  opacity: 0.5;
+}
+
+.step-marker--not-reached .step-marker__index {
+  fill: var(--color-text-secondary);
+}
+
+/* Current: lantern border and a faint glow around the stone. */
+.step-marker--current .step-marker__stone {
+  stroke: var(--color-lantern);
+}
+
+.step-marker--current .step-marker__svg {
+  filter: drop-shadow(0 0 8px var(--color-lantern-glow));
+}
+
+/* Hover: the default border brightens. Other states keep their state colour so
+   hover never hides the state; they thicken the border instead. */
+.step-marker--default:hover .step-marker__stone {
+  stroke: var(--color-thread-active);
+}
+
+.step-marker--completed:hover .step-marker__stone,
+.step-marker--blocked:hover .step-marker__stone,
+.step-marker--current:hover .step-marker__stone {
+  stroke-width: 3;
 }
 
 .step-marker__label {
@@ -31,10 +87,6 @@
   line-height: 1.4;
   text-align: center;
   color: var(--color-text-primary);
-}
-
-.step-marker--not-reached {
-  opacity: 0.5;
 }
 
 .step-marker--not-reached .step-marker__label {

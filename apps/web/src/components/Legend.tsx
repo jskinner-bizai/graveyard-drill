@@ -1,10 +1,16 @@
 import "./Legend.css";
+import {
+  TRACE_LABEL_OBSERVED,
+  TRACE_LABEL_ASSUMED,
+  TRACE_LABEL_SIMULATED,
+  TRACE_LABEL_UNRESOLVED,
+} from "../copy.js";
 
 const LABELS = [
-  { key: "observed", label: "Observed", cls: "legend__swatch--observed" },
-  { key: "assumed", label: "Assumed", cls: "legend__swatch--assumed" },
-  { key: "simulated", label: "Simulated", cls: "legend__swatch--simulated" },
-  { key: "unresolved", label: "Unresolved", cls: "legend__swatch--unresolved" },
+  { key: "observed", label: TRACE_LABEL_OBSERVED, cls: "legend__swatch--observed" },
+  { key: "assumed", label: TRACE_LABEL_ASSUMED, cls: "legend__swatch--assumed" },
+  { key: "simulated", label: TRACE_LABEL_SIMULATED, cls: "legend__swatch--simulated" },
+  { key: "unresolved", label: TRACE_LABEL_UNRESOLVED, cls: "legend__swatch--unresolved" },
 ] as const;
 
 export function Legend(): JSX.Element {

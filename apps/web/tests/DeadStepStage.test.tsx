@@ -79,4 +79,57 @@ describe("DeadStepStage", () => {
       screen.getByText(/passing rehearsal does not mean production is safe/i)
     ).toBeDefined();
   });
+
+  it("heads the history 'Run history' with a single run", () => {
+    const state = runToDeadStep();
+    render(<DeadStepStage dispatch={vi.fn()} state={state} onAnnounce={vi.fn()} />);
+    expect(screen.getByRole("heading", { name: "Run history" })).toBeDefined();
+    expect(screen.queryByText(/earlier runs/i)).toBeNull();
+    expect(screen.getAllByRole("button", { name: /^Run 1:/ })).toHaveLength(1);
+  });
+
+  it("shows an Unresolved badge in the trace for the missing dependency", () => {
+    const state = runToDeadStep();
+    render(<DeadStepStage dispatch={vi.fn()} state={state} onAnnounce={vi.fn()} />);
+    // The legend also lists the word, so look for the badge by its data attribute.
+    const badges = screen
+      .getAllByText("Unresolved")
+      .filter((el) => el.getAttribute("data-label") === "Unresolved");
+    expect(badges).toHaveLength(1);
+    expect(screen.getByText("(resource: cache-flush-permission)")).toBeDefined();
+  });
+});
+
+describe("DeadStepStage accessible state", () => {
+  it("exposes the blocked, passed and not reached steps by role and label", () => {
+    const state = runToDeadStep();
+    render(<DeadStepStage dispatch={vi.fn()} state={state} onAnnounce={vi.fn()} />);
+    expect(screen.getAllByRole("img", { name: /\(blocked\)/ })).toHaveLength(1);
+    expect(screen.getAllByRole("img", { name: /\(passed\)/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("img", { name: /\(not reached\)/ }).length).toBeGreaterThan(0);
+  });
+
+  it("labels the highlighted source passage with its line numbers", () => {
+    const state = runToDeadStep();
+    const blockedAt = state.history[0]?.trace.blockedAt;
+    if (blockedAt === null || blockedAt === undefined) throw new Error("expected a blocked run");
+    render(<DeadStepStage dispatch={vi.fn()} state={state} onAnnounce={vi.fn()} />);
+    const { startLine, endLine } = blockedAt.sourceLines;
+    expect(
+      screen.getByLabelText(`Source passage, lines ${String(startLine)} to ${String(endLine)}`)
+    ).toBeDefined();
+  });
+
+  it("names the missing dependency with a visually hidden prefix", () => {
+    const state = runToDeadStep();
+    render(<DeadStepStage dispatch={vi.fn()} state={state} onAnnounce={vi.fn()} />);
+    const prefix = screen.getByText(/Missing dependency:/);
+    expect(prefix.classList.contains("sr-only")).toBe(true);
+  });
+
+  it("titles the broken thread 'Blocked transition'", () => {
+    const state = runToDeadStep();
+    render(<DeadStepStage dispatch={vi.fn()} state={state} onAnnounce={vi.fn()} />);
+    expect(screen.getByTitle("Blocked transition")).toBeDefined();
+  });
 });

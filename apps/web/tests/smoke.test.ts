@@ -1,0 +1,113 @@
+// smoke.test.ts: the full rehearsal loop on the cache-flush fixture, driven by actions.
+// Block, edit the document, replay, and check that the old run stays under the old revision.
+
+import { describe, it, expect } from "vitest";
+import { initialState, reduce } from "../src/session/reducer.js";
+import { cacheFlushRaw, CACHE_FLUSH_SCENARIO } from "../src/fixtures.js";
+import { buildReportText } from "../src/report.js";
+import { REHEARSAL_DISCLAIMER, REPORT_TITLE } from "../src/copy.js";
+import type { Action, SessionState } from "../src/session/types.js";
+
+function apply(state: SessionState, actions: Action[]): SessionState {
+  return actions.reduce(reduce, state);
+}
+
+function applyScenario(state: SessionState, extraResources: string[]): SessionState {
+  const actions: Action[] = [
+    { type: "SET_SCENARIO_NAME", name: CACHE_FLUSH_SCENARIO.name },
+  ];
+  for (const name of [...CACHE_FLUSH_SCENARIO.availableResources, ...extraResources]) {
+    actions.push({ type: "TOGGLE_RESOURCE", name });
+  }
+  for (const name of CACHE_FLUSH_SCENARIO.confirmedAssumptions) {
+    actions.push({ type: "TOGGLE_ASSUMPTION", name });
+  }
+  return apply(state, actions);
+}
+
+describe("smoke: cache-flush-drill, block then correct and replay", () => {
+  it("blocks at the flush permission step, then completes against the edited document", () => {
+    // 1. Load the fixture text and parse it. The reducer stores text with LF endings.
+    const originalText = cacheFlushRaw.replace(/\r\n?/g, "\n");
+    let state = apply(initialState, [
+      { type: "SET_RAW_TEXT", text: originalText },
+      { type: "SUBMIT_IMPORT" },
+    ]);
+
+    // 2. Accept every proposal.
+    state = apply(state, [{ type: "ACCEPT_ALL_PROPOSALS" }, { type: "ADVANCE_TO_SCENARIO" }]);
+
+    // 3. Run the sample scenario. It leaves out cache-flush-permission.
+    state = applyScenario(state, []);
+    state = reduce(state, { type: "RUN_REHEARSAL" });
+
+    // 4. The run is blocked at the flush permission step.
+    expect(state.stage).toBe("dead-step");
+    const firstRun = state.history[0];
+    if (firstRun === undefined) throw new Error("expected a first history entry");
+    const blockedAt = firstRun.trace.blockedAt;
+    expect(firstRun.trace.outcome).toBe("blocked");
+    expect(blockedAt).not.toBeNull();
+    if (blockedAt === null) throw new Error("expected blockedAt");
+    const blockedStep = firstRun.steps.find((s) => s.id === blockedAt.stepId);
+    expect(blockedStep?.title.toLowerCase()).toContain("flush permission");
+    expect(blockedAt.sourceLines.startLine).toBeGreaterThan(0);
+    expect(blockedAt.sourceLines.endLine).toBeGreaterThanOrEqual(blockedAt.sourceLines.startLine);
+    expect(blockedAt.missingDependencies.map((d) => d.name)).toContain("cache-flush-permission");
+
+    // 5. History holds exactly one entry, run 1.
+    expect(state.history).toHaveLength(1);
+    expect(firstRun.runNumber).toBe(1);
+
+    // 6. Edit the document: list cache-flush-permission in the sample scenario table.
+    const anchor = "| app-read-only-mode | |";
+    expect(originalText).toContain(anchor);
+    const editedText = originalText.replace(anchor, `${anchor}\n| cache-flush-permission | |`);
+    expect(editedText).not.toBe(originalText);
+    state = apply(state, [
+      { type: "RETURN_TO_IMPORT" },
+      { type: "SET_RAW_TEXT", text: editedText },
+      { type: "SUBMIT_IMPORT" },
+    ]);
+
+    // 7. Replay the same scenario against the new revision, with the permission available.
+    state = apply(state, [{ type: "ACCEPT_ALL_PROPOSALS" }, { type: "ADVANCE_TO_SCENARIO" }]);
+    state = reduce(state, { type: "TOGGLE_RESOURCE", name: "cache-flush-permission" });
+    state = reduce(state, { type: "RUN_REHEARSAL" });
+
+    // 8. The second run completes.
+    expect(state.stage).toBe("rehearsal");
+    expect(state.currentTrace?.outcome).toBe("completed");
+
+    // 9. History holds two entries, and the first is unchanged.
+    expect(state.history).toHaveLength(2);
+    expect(state.history[0]).toEqual(firstRun);
+    const secondRun = state.history[1];
+    if (secondRun === undefined) throw new Error("expected a second history entry");
+    expect(secondRun.runNumber).toBe(2);
+
+    // 10. The document edit produced a new revision id, and each trace carries its own.
+    expect(firstRun.revisionId).not.toBe(secondRun.revisionId);
+    expect(firstRun.trace.revisionId).toBe(firstRun.revisionId);
+    expect(secondRun.trace.revisionId).toBe(secondRun.revisionId);
+    expect(firstRun.rawText).toBe(originalText);
+    expect(secondRun.rawText).toBe(editedText);
+
+    // 11. The exported report has the disclaimer on one line and no claim that production is safe.
+    const report = buildReportText(secondRun);
+    expect(report.split("\n")[0]).toBe(REPORT_TITLE);
+    expect(report.split("\n")).toContain(REHEARSAL_DISCLAIMER);
+    expect(report).toContain("A passing rehearsal does not mean production is safe.");
+    const lower = report.toLowerCase();
+    let from = 0;
+    for (;;) {
+      const at = lower.indexOf("production is safe", from);
+      if (at === -1) break;
+      expect(lower.slice(Math.max(0, at - "does not mean ".length), at)).toBe("does not mean ");
+      from = at + 1;
+    }
+    for (const claim of ["safe to run in production", "production-ready", "safe for production"]) {
+      expect(lower).not.toContain(claim);
+    }
+  });
+});

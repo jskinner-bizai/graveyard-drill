@@ -645,3 +645,133 @@ has no correct use today.
 `npm test` and `npm run build` are to be added by the user.
 
 **Checks run after this session (by hand, 2026-12-01, 5:40 PM):** npm install ok, typecheck clean, 61 engine tests passing, 152 web tests passing, build clean. The session ran from 5:30 PM to 5:38 PM.
+
+---
+
+## 2026-12-01 (second session)
+
+**Surface:** Kiro CLI chat, model Auto. No shell access in this session; every change is a static file edit. Nothing below was run.
+
+**Prompt summary:** User gave the check results for commit 3cd7f80 and asked for a fix round: the TraceList bug, strings still outside `copy.ts`, raw colour outside the token files, the unticked T-W14 and T-W15 sub-steps, two things seen in the browser at 1538 by 784, the T-W16 accessibility pass and the T-W17 smoke test.
+
+**Check results received (3cd7f80):** `npm install`, `npm run typecheck`, `npm test` (61 engine tests, 152 web tests) and `npm run build` all pass. This session has not been checked. The results of `npm run typecheck`, `npm test` and `npm run build` for the files below are to be added by the user.
+
+**What changed, file by file**
+
+Source, `apps/web/src`:
+- `components/TraceList.tsx`: the not-reached branch is gone. Every entry shows its own badge, title and dependency. The `blockedStepId` prop is removed.
+- `components/TraceList.css`: removed the not-reached rules. Badge backgrounds use the new tint tokens.
+- `stages/RehearsalStage.tsx`: `TraceList` called without `blockedStepId`.
+- `stages/DeadStepStage.tsx`: same.
+- `components/Legend.tsx`: the four label names come from `copy.ts`.
+- `components/StepMarker.tsx`: rewritten. One markup path, a `step-marker--<state>` class for every state, `role="img"` on the element so the aria-label is exposed, labels from `copy.ts`. The hidden "Passed" span is gone because the label carries the state.
+- `components/StepMarker.css`: rewritten. Colour comes from classes. The default border brightens to `--color-thread-active` on hover, the other states thicken the border so hover does not hide their colour. The current state has a lantern border and a `drop-shadow` glow. The not-reached state dims the stone only, so its number and label keep their contrast. Focus styles removed because the marker is not a control.
+- `components/SceneHeader.tsx`: the name (now an `<h1>`) and tagline are in a `<header>` that is a sibling of the SVG. The moon fill is `var(--color-moon-fill)`.
+- `components/SceneHeader.css`: the fog gradient uses the fog tokens.
+- `components/LineGutter.css`: the highlight uses `--color-unresolved-highlight`.
+- `components/ReportPanel.tsx`: the status paragraph is rendered only while it has a message, and has no role of its own.
+- `components/ReportPanel.css`: removed `min-height` from the status line.
+- `components/RunHistory.tsx`: the heading is `HISTORY_HEADING` ("Run history").
+- `components/GhostNode.tsx`: the kind tag comes from `copy.ts`.
+- `stages/ReviewStage.tsx`: the kind tag and the "line N" text come from `copy.ts`.
+- `stages/ImportStage.tsx`: the text area is named by a visible label, and the lantern badge sits in that label when the lantern is on the text area.
+- `stages/ImportStage.css`: styles for the label and field.
+- `App.tsx`: moves focus to the stage heading on a stage change or a new run (first render left alone). The revision bar text comes from `copy.ts`.
+- `copy.ts`: removed `REHEARSAL_HISTORY_HEADING` and `PASSED`. Added `TRACE_LABEL_OBSERVED`, `TRACE_LABEL_ASSUMED`, `TRACE_LABEL_SIMULATED`, `TRACE_LABEL_UNRESOLVED`, `STEP_STATE_BLOCKED`, `STEP_STATE_NOT_REACHED`, `STEP_STATE_PASSED`, `STEP_STATE_CURRENT`, `STEP_MARKER_ARIA`, `DEP_KIND_TAG`, `TRACE_DEP`, `REVIEW_SOURCE_LINE` and `APP_REVISION_BAR`.
+- `styles/tokens.css`: added `--color-moon-fill`, `--color-fog-clear`, `--color-fog-mist`, `--color-fog-mist-faint`, four badge tints and `--color-unresolved-highlight`. Replaced a double hyphen in the header comment.
+- `styles/tokens.ts`: added `DERIVED_TOKENS` and the contrast rows for the tints, the highlight and the fog.
+- `styles/global.css`: the 13px floor rule for form controls and `small`, `sub`, `sup`.
+
+Tests, `apps/web/tests`:
+- `TraceList.test.tsx`: new. Observed plus Unresolved for one step shows both badges and no "Not reached". Two Unresolved entries show two badges. All four labels show as text.
+- `ReportPanel.test.tsx`: new. No empty status element before a click. After Copy the status shows, the clipboard gets the exact report and `onAnnounce` is called.
+- `StepMarker.test.tsx`: new. Class and aria-label for each state, visible text for blocked and not reached, and the hover and glow rules read from the CSS.
+- `SceneHeader.test.tsx`: new.
+- `accessibility.test.tsx`: new. The Confirm sub-steps of T-W16 (see tasks.md for which test proves which).
+- `styleRules.test.ts`: new. No raw colour in any CSS or TSX file under `src` except `tokens.css`, the 13px floor, and `tokens.css` in step with `DERIVED_TOKENS`.
+- `smoke.test.ts`: new. T-W17 as specified, with the changes noted under the spec edits.
+- `RehearsalStage.test.tsx` and `DeadStepStage.test.tsx`: added tests for the "Run history" heading with one run and with two, and role and label queries for steps, source passage, ghost prefix and broken thread.
+
+Spec:
+- `.kiro/specs/web-rehearsal/design.md`: TraceList, ReportPanel, StepMarker, SceneHeader, lantern, history list, focus and type scale paragraphs updated. Added the derived tokens section. The copy table matches `copy.ts` in both directions.
+- `.kiro/specs/web-rehearsal/tasks.md`: ticked the T-W14 `global.css` bullet, the SceneHeader, StepMarker and TraceList sub-steps in T-W15, every Confirm and test sub-step in T-W16, and the two build sub-steps in T-W17. Updated the T-W9 text area bullet and the ReportPanel bullet. Every Verify sub-step and all of T-W18 are unticked.
+- `docs/kiro-log.md`: this entry.
+
+**Strings moved to `copy.ts`:** the four label names in `Legend.tsx`; "Step", "blocked", "not reached", "passed" and "current" in `StepMarker.tsx`; "line N" in `ReviewStage.tsx`; the "(kind)" tag in `ReviewStage.tsx` and `GhostNode.tsx`; the "(kind: name)" text in `TraceList.tsx`; the "Revision: id" text in `App.tsx`. Left outside `copy.ts` on purpose: the `<title>` in `index.html` and the sample scenario names in `fixtures.ts` (both data, see the design copy section).
+
+**Spec changes and why**
+- SceneHeader: the spec put the name and tagline in the SVG as well as in a header. The SVG now has no text. SVG text scales with the viewBox and would drop under 13px on narrow screens.
+- StepMarker focus: the spec gave the marker a focus outline. A marker is not a control, so it is not focusable and the outline is gone.
+- StepMarker hover: the spec made every border go teal on hover. For completed, blocked and current that would hide the state, so they thicken instead.
+- StepMarker glow: the spec said `box-shadow`. That draws a rectangle round an arch, so it is a `drop-shadow`.
+- ReportPanel status: the spec gave it `role="status"`. `App` already announces the same message through the live region, so the role made screen readers hear it twice.
+- T-W17 step 6 and 7: editing the table in the document does not change the scenario, so the test also toggles `cache-flush-permission` as available and accepts the proposals again after the new revision.
+
+**Item 5a:** the empty area was the report status paragraph: a bordered panel with a `<p role="status">` kept open by `min-height: 1.5em` and a 16px gap. There is no report preview in the code. It is now rendered only while it has a message.
+
+**Found and fixed on the way**
+- Nothing moved focus on a stage change. `App` now does.
+- When the lantern was on the text area it had no "Next action" label. The label now carries it.
+- The not-reached marker was dimmed twice (element and stone) and its label text was dimmed too. Only the stone is dimmed now.
+- Raw colours were also in `TraceList.css` (four badge tints), `LineGutter.css` and `SceneHeader.css` (fog), not only the moon. All are tokens now.
+- The Unresolved label colour on a 12% tint is about 4.4:1 by hand, under 4.5. The Unresolved tint uses 6%.
+
+**Found and not fixed**
+- The contrast figures for the new tint, highlight and fog rows in `PALETTE_PAIRS` were worked out by hand, not run. The tightest is Unresolved on its tint and on the highlight, at about 4.75 and 4.65 against a floor of 4.5. If `contrast.test.ts` fails on one of those rows, the hex in `tokens.ts` and `tokens.css` is what to adjust.
+- No screen passes the StepMarker `current` state. It exists and is tested, but nothing uses it.
+- `ThreadLine` broken state has both `aria-hidden="true"` and `role="img"` with a `<title>`. Assistive technology skips a hidden element, so the title is not read. The spec asks for both, so I kept it and tested the title only.
+- US-W5.8 in `requirements.md` says later steps are labelled "Not reached" in the trace. They are labelled on their markers, not in the trace list. `requirements.md` is unchanged.
+- Sub-steps for the stage test files in T-W9 to T-W13 (for example `ImportStage.test.tsx`, `App.test.tsx`) are still unticked in `tasks.md` although the files exist. Not touched.
+- `main.tsx` was not read this session, so any literal in it was not checked.
+
+**Not verified:** no check was run in this session. The new tests, the changed tests and the CSS rules they read have not been run.
+
+---
+
+## 2026-12-01 (third session)
+
+**Surface:** Kiro CLI chat, model Auto. No shell access in this session; every change is a static file edit. Nothing below was run.
+
+**Prompt summary:** User gave the check results for the second session (5:43 PM to 5:55 PM) and asked for fixes to 17 failing web tests in two groups.
+
+**Check results received (second session):** `npm install` ok. `npm run typecheck` clean. `npm run build` clean. Engine tests 61 of 61 pass. Web tests 267 pass and 17 fail, in 4 files: `styleRules.test.ts`, `StepMarker.test.tsx`, `accessibility.test.tsx` and `smoke.test.ts`. This session has not been checked. The results of `npm install`, `npm run typecheck`, `npm test` and `npm run build` for the files below are to be added by the user.
+
+**Cause, group 1 (16 failures):** Vitest does not process CSS by default, so a `.css` file imported with `?raw`, or matched by `import.meta.glob` with `query: "?raw"`, comes back as an empty string. Every assertion on CSS text then failed. The `.tsx` glob returns real text under Vitest, but it now goes through the same reader so every test reads source the same way.
+
+**Cause, group 2 (1 failure):** the exported report did not contain the exact sentence "A passing rehearsal does not mean production is safe." and its title used two hyphens as a dash. The prompt placed both in `apps/web/src/report.ts`. They were not there. That file only called `generateReport` from the engine, and the title and the multi line disclaimer are in `packages/engine/src/report.ts`, which was not to be changed. The fix therefore moves report building into the web layer instead of editing the engine.
+
+**What changed, file by file**
+
+Tests, `apps/web/tests`:
+- `readSource.ts`: new. `readSource(path)` reads one file under `apps/web/src` with `readFileSync`. `readSourceFiles(extensions)` walks `apps/web/src` with `readdirSync` and returns every matching file keyed by a forward slash path such as `src/styles/tokens.css`, sorted. The root comes from `import.meta.url`.
+- `styleRules.test.ts`: reads through the helper. The raw colour rule now covers every `.css`, `.ts` and `.tsx` file under `src` except `tokens.css` and `tokens.ts` (it covered only `.css` and `.tsx`, and `tokens.css` alone). Added a check that the token files do contain colour, so the pattern cannot pass by matching nothing. File names in test titles now start with `src/`.
+- `StepMarker.test.tsx`: reads `StepMarker.css` through the helper.
+- `accessibility.test.tsx`: reads `reduced-motion.css`, `global.css`, `GhostNode.css` and `SceneHeader.css` through the helper.
+- `report.test.ts`: no longer compares with the engine's `generateReport`. Tests the title with a colon, the disclaimer as a whole line equal to `REHEARSAL_DISCLAIMER`, that "production is safe" appears once and only in the disclaimer, no double hyphen anywhere, trace lines, the blocked section, the completed outcome and determinism.
+- `smoke.test.ts`: the final step builds the report with `buildReportText` and checks the title, the disclaimer line and the safety wording.
+
+Source, `apps/web/src`:
+- `report.ts`: `buildReportText` now composes the report itself. Same layout as the engine report (header fields, padded trace lines, blocked or outcome section, disclaimer), with a colon in the title, headings without hyphen rules, and the disclaimer sentence on its own line from `REHEARSAL_DISCLAIMER` in `copy.ts`. `reportFileName` is unchanged.
+- `copy.ts`: added `REPORT_TITLE`, eight `REPORT_FIELD_*` names, four `REPORT_HEADING_*` names, `REPORT_SIMULATION_NOTE` and `REPORT_VERIFY_NOTE`.
+
+Package:
+- `apps/web/package.json`: added `@types/node` 22 to devDependencies. `readSource.ts` imports `node:fs`, `node:path` and `node:url`, and `@types/node` was not in `node_modules`, so the typecheck would have failed without it. You need to run `npm install` before `npm run typecheck`.
+
+Spec:
+- `.kiro/specs/web-rehearsal/design.md`: the ReportPanel paragraph now says the exported text is built by `buildReportText` from `copy.ts`. PW-4 is restated as determinism of `buildReportText`. The `report.test.ts` line in the directory layout is updated, `readSource.ts` is added to it, the raw colour sentence names both token files and all three file types, and the copy table lists the new report strings.
+- `docs/kiro-log.md`: this entry.
+
+**Checked against the real files, no change needed**
+- Every expected string and pattern in `styleRules.test.ts`, `StepMarker.test.tsx` and `accessibility.test.tsx` was compared with the current CSS: the five type tokens, the `button` and `sup` floor rules in `global.css`, the `font-size` values in every CSS file, the nine derived tokens in `tokens.css`, the `StepMarker.css` hover, current and glow rules, the `.sr-only` rule, the reduced motion block, and the `ghost-drift` and `fog-drift` keyframes. All of them match, so no CSS was edited.
+- Raw colour: no `.css`, `.ts` or `.tsx` file under `apps/web/src` outside the two token files holds a hex, `rgb(`, `rgba(`, `hsl(` or `hsla(` value in code. `#root` in `global.css` does not match the pattern.
+- Contrast rows: `contrast.test.ts` was not in the failing set. The six tint, highlight and fog hex values in `tokens.ts` were recomputed by hand from their label colour, alpha and base surface, and match.
+- `tokens.css` opening comment: it already uses a colon, so there was nothing to change.
+
+**Not changed and not checked**
+- `packages/engine/src/report.ts` still has the old title (two hyphens between "Graveyard Drill" and "Rehearsal Report") and section headings wrapped in three hyphens. The web app no longer uses `generateReport`. The engine tests still pin that text.
+- Tests I did not open: `ImportStage`, `ReviewStage`, `ScenarioStage`, `session`, `extractor` and `lantern`. They were not in the failing set. I cannot confirm that none of them reads CSS.
+- `requirements.md` and `tasks.md` were not searched for wording about the engine report.
+
+**Not verified:** no check was run in this session. `npm install`, `npm run typecheck`, `npm test` and `npm run build` are to be run by the user.
+
+**Checks run after the second and third sessions (by hand, 2026-12-01):** the second session ran from 5:43 PM to 5:55 PM. Checks at 5:58 PM: npm install ok, typecheck clean, build clean, 61 engine tests passing, 267 of 284 web tests passing and 17 failing. The third session ran from 5:59 PM to 6:04 PM. Checks at 6:09 PM: npm install ok, typecheck clean, 61 engine tests passing, 299 web tests passing, build clean.
