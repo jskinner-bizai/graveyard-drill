@@ -253,8 +253,9 @@ from one place.
 - [x] PW-3 (history revision binding): for any `HistoryEntry` produced by the
   reducer, assert `entry.trace.revisionId === entry.revisionId` and
   `entry.trace.revisionId === parseRunbook(entry.rawText).revisionId`.
-- [x] PW-4 (report equality): `generateReport(trace, meta)` returns the same string
-  on two calls with the same arguments.
+- [x] PW-4 (report equality): `buildReportText(entry)` returns the same string on two
+  calls with the same entry, and it equals `generateReport(entry.trace, entry.meta)`
+  from the engine.
 - [x] PW-5 (lantern uniqueness): for each `Stage` value with a matching
   `SessionState`, `selectLanternTarget` returns a non-empty, non-null string.
   (Full DOM assertion of exactly-one is deferred to the integration test in T-W13.)
@@ -413,8 +414,11 @@ from one place.
   - Steps after the dead step show "Not reached", not "ghost".
   - Disclaimer text is visible.
 - [x] Create `apps/web/tests/report.test.ts`:
-  - For a given `Trace` and `ReportMetadata`, `generateReport(trace, meta)` equals
-    the string the ReportPanel would pass to the Blob constructor.
+  - `buildReportText(entry)` equals the engine's `generateReport(entry.trace,
+    entry.meta)`, so the web holds no second copy of the wording.
+  - The report has a line equal to `REHEARSAL_DISCLAIMER`, so `copy.ts` and the engine
+    cannot drift apart. No double hyphen dash anywhere in the text.
+  - `reportFileName` keeps only letters, digits, dots and hyphens and ends in `.txt`.
 - [ ] Verify: `npm test -w apps/web` exits 0.
 
 ---
@@ -437,9 +441,11 @@ from one place.
     components that need to announce outcomes.
   - Render a stage trail `<ol>` at the top of main with `aria-current="step"` on the
     active stage.
-  - For the `"history"` stage value: choose the screen based on `selectViewedEntry`
-    outcome: render `DeadStepStage` when the viewed entry is blocked, `RehearsalStage`
-    otherwise.
+  - For the `"rehearsal"`, `"dead-step"` and `"history"` stage values: choose the
+    screen based on `selectViewedEntry` outcome, not on the stage: render
+    `DeadStepStage` when the viewed entry is blocked, `RehearsalStage` otherwise.
+    Selecting an earlier run does not change the stage, so a blocked run 1 must show
+    its dead step while the latest run is completed (US-W6.3, US-W6.4).
 - [ ] Create `apps/web/tests/App.test.tsx` using `@testing-library/react` and
   `@testing-library/user-event`:
   - Test 1 (cache-flush path): render `<App>`, then click through Load cache-flush-drill,
@@ -547,7 +553,10 @@ LanternBadge, Legend, LineGutter, TraceList, ReportPanel, SceneHeader)
   copy actions. The export action constructs a `Blob` with MIME type `text/plain`,
   creates an anchor element, sets `download` to a name derived from scenario and
   revision id, clicks it, and revokes the object URL. The copy action uses
-  `navigator.clipboard.writeText`. The status `<p>` is rendered only while it has a
+  `navigator.clipboard.writeText`. The report text comes from `buildReportText` in
+  `apps/web/src/report.ts`, which returns the engine's `generateReport` output
+  unchanged. The web adds only the file name, the `Blob` and the clipboard call. The
+  status `<p>` is rendered only while it has a
   message ("Copied." or "Downloaded."), has no role of its own, and the message is
   also passed to `onAnnounce` so the live region in `App` speaks it. The panel does
   not render the disclaimer; each result screen renders it once next to the outcome.
@@ -634,19 +643,20 @@ and asserts history correctness.
      permission", the `blockedAt.sourceLines` are non-null, and
      `blockedAt.missingDependencies` contains `cache-flush-permission`.
   5. Assert `state.history` has exactly one entry with `runNumber: 1`.
-  6. Edit the document text to add `cache-flush-permission` to the available
-     resources table in the sample scenario. Dispatch `RETURN_TO_IMPORT`,
-     `SET_RAW_TEXT` with the modified text, then `SUBMIT_IMPORT`.
+  6. Edit the document: add one sentence to step three, after the line that records
+     the authorisation in the incident thread. The edit changes the revision id. It
+     does not feed the scenario.
   7. Accept all proposals again (a new revision discards the review), advance,
      toggle `cache-flush-permission` as available in the scenario (the document
-     table does not feed the scenario), and `RUN_REHEARSAL`.
+     does not feed the scenario), and `RUN_REHEARSAL`.
   8. Assert the stage is `"rehearsal"`, `currentTrace.outcome` is `"completed"`.
   9. Assert `state.history` has exactly two entries, and the first is unchanged.
   10. Assert `state.history[0].revisionId !== state.history[1].revisionId` (the
       document change produced a new revision id), and that each trace carries the
       revision id of its own run.
-  11. Assert export: `generateReport(state.history[1].trace, state.history[1].meta)`
-      contains the disclaimer and contains no claim that production is safe.
+  11. Assert export: `buildReportText(state.history[1])` equals
+      `generateReport(state.history[1].trace, state.history[1].meta)`, has a line equal
+      to `REHEARSAL_DISCLAIMER`, and contains no claim that production is safe.
 - [ ] Verify: `npm test -w apps/web` exits 0.
 
 ---
@@ -663,6 +673,45 @@ and asserts history correctness.
 - [ ] Confirm no `node_modules`, `.env`, or secrets files are referenced in source.
 - [ ] Add an entry to `docs/kiro-log.md` recording this spec session.
 - [ ] Verify: all checks above pass.
+
+---
+
+## T-W19 Fixture clean-up, correct and replay tests, one report generator
+
+**Refs:** US-W3.4, US-W3.7, US-W6.1 to US-W6.4, US-W7.1, US-W7.4
+**Goal:** the fixtures carry nothing that gives away the demo or names a real product,
+the correct and replay story is pinned in tests, and the report text is built in one
+place (the engine).
+
+- [x] `fixtures/cache-flush-drill.md`: remove the paragraph, the sample scenario
+  heading and table, the note and the bold sentence that said where the rehearsal
+  would block. Replace the two commands with `cryptctl` and drop the port number.
+  Titles, order and every `Required:` line stay.
+- [x] `fixtures/db-failover-drill.md`: the notify step names `#incidents` on
+  `tombstone.chat.internal`, with no product name and no parenthesis.
+- [x] `apps/web/src/fixtures.ts`: rename the sample scenario to `solo-night-shift`
+  and make its comment say only what the scenario contains.
+- [x] `apps/web/tests/smoke.test.ts`: the document edit no longer targets the removed
+  table.
+- [x] `apps/web/tests/correctedRunbook.ts`: the corrected cache flush text as one
+  exported constant.
+- [x] `apps/web/tests/session.test.ts`: the correct and replay case at reducer level,
+  three runs, all four points asserted.
+- [x] `apps/web/tests/CorrectReplay.test.tsx`: the same case through the rendered app
+  with user-event, the corrected text set with `fireEvent.change`, lantern buttons
+  matched by regular expression.
+- [x] `packages/engine/src/report.ts` is the only report generator (see the
+  rehearsal-engine spec, T-11). `apps/web/src/report.ts` returns its output and keeps
+  `reportFileName`. The `REPORT_*` wording constants are removed from `copy.ts`.
+  `report.test.ts`, `smoke.test.ts` and `properties.test.ts` are updated.
+- [x] `apps/web/src/App.tsx`: the screen is chosen from the viewed entry's outcome on
+  the `rehearsal`, `dead-step` and `history` stages (it was only chosen that way on
+  `history`). Found by the correct and replay test: run 1 was blocked, the latest run
+  completed, and selecting run 1 showed the plain rehearsal screen with no source
+  passage or ghost nodes.
+- [x] `apps/web/tests/extractor.test.ts`: the describe title no longer uses a double
+  hyphen as a dash.
+- [ ] Verify: `npm run typecheck`, `npm test` and `npm run build` pass at the root.
 
 ---
 

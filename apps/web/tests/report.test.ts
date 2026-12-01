@@ -1,8 +1,11 @@
 // report.test.ts: the exported report text and its file name.
+// The report wording lives in the engine. These tests check that the web returns it
+// unchanged and that the sentence on screen (copy.ts) is the sentence in the report.
 
 import { describe, it, expect } from "vitest";
+import { generateReport } from "@graveyard-drill/engine";
 import { buildReportText, reportFileName } from "../src/report.js";
-import { REHEARSAL_DISCLAIMER, REPORT_TITLE } from "../src/copy.js";
+import { REHEARSAL_DISCLAIMER } from "../src/copy.js";
 import type { HistoryEntry } from "../src/session/types.js";
 import type { Trace, ReportMetadata } from "@graveyard-drill/engine";
 
@@ -50,18 +53,18 @@ function makeEntry(trace: Trace): HistoryEntry {
 }
 
 describe("buildReportText", () => {
-  it("starts with the title from copy.ts, which uses a colon", () => {
-    const text = buildReportText(makeEntry(completedTrace));
-    expect(REPORT_TITLE).toBe("Graveyard Drill: Rehearsal Report");
-    expect(text.split("\n")[0]).toBe(REPORT_TITLE);
+  it("is the engine report, with nothing added or changed", () => {
+    for (const trace of [completedTrace, blockedTrace]) {
+      expect(buildReportText(makeEntry(trace))).toBe(generateReport(trace, meta));
+    }
   });
 
-  it("carries the disclaimer sentence from copy.ts on one line", () => {
+  it("has a line equal to the disclaimer sentence on screen, so the two cannot drift", () => {
+    expect(REHEARSAL_DISCLAIMER).toBe("A passing rehearsal does not mean production is safe.");
     for (const trace of [completedTrace, blockedTrace]) {
       const lines = buildReportText(makeEntry(trace)).split("\n");
       expect(lines).toContain(REHEARSAL_DISCLAIMER);
     }
-    expect(REHEARSAL_DISCLAIMER).toBe("A passing rehearsal does not mean production is safe.");
   });
 
   it("only says 'production is safe' as part of the disclaimer", () => {

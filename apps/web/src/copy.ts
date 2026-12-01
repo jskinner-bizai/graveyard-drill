@@ -48,6 +48,7 @@ export const SCENARIO_BTN_RUN = "Run rehearsal";
 export const REHEARSAL_HEADING = "Rehearsal trace";
 export const REHEARSAL_COMPLETED = "All steps completed. No missing dependencies found.";
 export const REHEARSAL_BLOCKED = "Rehearsal stopped. See the blocked step below.";
+// The engine report holds the same sentence. report.test.ts asserts the two are equal.
 export const REHEARSAL_DISCLAIMER =
   "A passing rehearsal does not mean production is safe.";
 export const REHEARSAL_BTN_REPLAY = "Replay";
@@ -83,25 +84,6 @@ export const REPORT_BTN_EXPORT = "Export report";
 export const REPORT_BTN_COPY = "Copy report";
 export const REPORT_STATUS_COPIED = "Copied.";
 export const REPORT_STATUS_DOWNLOADED = "Downloaded.";
-
-// Text of the exported report file. The disclaimer sentence is REHEARSAL_DISCLAIMER,
-// so the screen and the file cannot drift apart. Each sentence sits on its own line.
-export const REPORT_TITLE = "Graveyard Drill: Rehearsal Report";
-export const REPORT_FIELD_RUNBOOK = "Runbook";
-export const REPORT_FIELD_SCENARIO = "Scenario";
-export const REPORT_FIELD_REVISION = "Revision";
-export const REPORT_FIELD_STEPS = "Steps";
-export const REPORT_FIELD_STEP = "Step";
-export const REPORT_FIELD_TITLE = "Title";
-export const REPORT_FIELD_LINES = "Lines";
-export const REPORT_FIELD_MISSING = "Missing";
-export const REPORT_HEADING_TRACE = "Trace:";
-export const REPORT_HEADING_BLOCKED = "Blocked:";
-export const REPORT_HEADING_OUTCOME = "Outcome:";
-export const REPORT_HEADING_DISCLAIMER = "Disclaimer:";
-export const REPORT_SIMULATION_NOTE = "This report describes a simulation only.";
-export const REPORT_VERIFY_NOTE =
-  "Verify assumptions against the real environment before acting on this runbook.";
 
 export const LANTERN_ARIA = "Next action";
 export const GHOST_ARIA_PREFIX = "Missing dependency:";

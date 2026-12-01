@@ -202,7 +202,7 @@ and to serve as the demo document in the UI later.
 - [x] Add a type-level smoke test in `tests/api.test.ts` that imports only from
   `@graveyard-drill/engine` (the package name, not a relative path) and constructs
   one `Trace`, one `Scenario`, and one `ParsedRunbook` to confirm the shapes compile.
-- [ ] Verify: `npm run build` and `npm test` both exit 0.
+- [x] Verify: `npm run build` and `npm test` both exit 0.
 
 ---
 
@@ -212,7 +212,7 @@ and to serve as the demo document in the UI later.
 **Goal:** fix the two parser bugs found by probe, add targeted unit tests, and add
 the two new fast-check properties.
 
-- [ ] Fix `packages/engine/src/parser.ts`:
+- [x] Fix `packages/engine/src/parser.ts`:
   - Split on CRLF, lone CR, or LF (in that order) instead of `\n` only.
   - Track fence state: a line whose first non-whitespace content (up to three leading
     spaces) is three or more backticks or three or more tildes opens a fence. The
@@ -222,7 +222,7 @@ the two new fast-check properties.
   - Lines inside a fenced block are skipped for step detection.
   - The `revisionId` is computed from the original text before normalisation, so a
     CRLF document and its LF twin get different revision ids.
-- [ ] Add unit tests to `packages/engine/tests/parser.test.ts`:
+- [x] Add unit tests to `packages/engine/tests/parser.test.ts`:
   - Fenced block test using the exact probe input (8 lines, fence containing a
     heading and a list item): expect exactly 2 steps, step-1 (sourceLines 1-7) and
     step-8.
@@ -231,15 +231,32 @@ the two new fast-check properties.
     different revision ids.
   - Indented-list pin test: a step with indented list items below it must not split
     those items into separate steps.
-- [ ] Add two properties to `packages/engine/tests/properties.test.ts`:
+- [x] Add two properties to `packages/engine/tests/properties.test.ts`:
   - P-11 (fence isolation): generating a document from N step titles, inserting a
     fenced block containing a fake heading inside one step, and parsing both
     documents must yield the same step count and step titles.
   - P-12 (CRLF transparency): for any LF document from `arbMarkdownText`, converting
     every LF to CRLF produces a result with the same step ids, titles, and source
     line ranges; the revision ids differ.
-- [ ] Verify: `npm test` exits 0, all prior tests still pass, both new properties
+- [x] Verify: `npm test` exits 0, all prior tests still pass, both new properties
   pass with at least 100 runs each.
+
+---
+
+## T-11 One report generator: title, headings and disclaimer wording
+
+**Refs:** US-6.6, US-6.7, P-10
+**Goal:** the engine report is the only place the report wording is written, with a
+colon in the title, no double hyphen dash, and the disclaimer sentence on one line.
+
+- [x] Update `packages/engine/src/report.ts`: title `Graveyard Drill: Rehearsal
+  Report` with an underline as long as the title, section headings `Trace:`,
+  `Blocked:`, `Outcome:` and `Disclaimer:`, and the three disclaimer sentences each on
+  its own line. No other file in `packages/engine/src` changes.
+- [x] Update `packages/engine/tests/report.test.ts`: assert the title line, the
+  headings, the one-line sentence, that no line contains a double hyphen, and the
+  existing label, purity and no safety claim checks.
+- [ ] Verify: `npm test` exits 0, all prior tests still pass.
 
 ---
 

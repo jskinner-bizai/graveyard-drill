@@ -39,7 +39,7 @@ Required: `replica-host-reachable` (resource), `replication-lag-below-threshold`
 
 ## Notify the team before promoting
 
-Send a message to the `#incidents` channel in Slack (fictional: `tombstone.chat.internal`)
+Send a message to the `#incidents` channel on `tombstone.chat.internal`
 stating that failover is about to begin. Include the current timestamp and your name.
 Do not promote until at least one other engineer acknowledges the message.
 

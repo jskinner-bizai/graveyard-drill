@@ -7,7 +7,7 @@ import { extractDependencies } from "../src/extractor/dependencyExtractor.js";
 import { initialState, reduce } from "../src/session/reducer.js";
 import { selectLanternTarget } from "../src/session/selectors.js";
 import { buildReportText } from "../src/report.js";
-import { parseRunbook } from "@graveyard-drill/engine";
+import { parseRunbook, generateReport } from "@graveyard-drill/engine";
 import type {
   BlockedAt,
   Dependency,
@@ -24,7 +24,6 @@ import type {
 import type { Action, HistoryEntry, ReviewedStep, SessionState, Stage } from "../src/session/types.js";
 
 // Arbitraries
-// ---------------------------------------------------------------------------
 
 function arbSourceRange(): fc.Arbitrary<SourceRange> {
   return fc.integer({ min: 1, max: 500 }).chain((start) =>
@@ -362,10 +361,11 @@ describe("PW-3 History revision binding", () => {
 // PW-4: Report equality
 
 describe("PW-4 Report equality", () => {
-  it("buildReportText returns the same string on two calls with equal entry", () => {
+  it("buildReportText returns the same string on two calls and equals the engine report", () => {
     fc.assert(
       fc.property(arbHistoryEntry(), (entry) => {
-        return buildReportText(entry) === buildReportText(entry);
+        const text = buildReportText(entry);
+        return text === buildReportText(entry) && text === generateReport(entry.trace, entry.meta);
       }),
       { numRuns: 200 }
     );

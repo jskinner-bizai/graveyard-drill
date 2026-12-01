@@ -170,3 +170,10 @@ produce the same string. It SHALL NOT write to any file or stream.
 
 **US-6.6:** The report SHALL NOT claim that a passing rehearsal means production is
 safe. It SHALL include a disclaimer stating that rehearsal is simulation only.
+
+**US-6.7:** The report title SHALL read `Graveyard Drill: Rehearsal Report`. The
+disclaimer SHALL contain this sentence on one line of its own:
+`A passing rehearsal does not mean production is safe.` No heading, separator or
+title in the report SHALL use a double hyphen as a dash. The report generator in
+`packages/engine/src/report.ts` SHALL be the only place the report wording is
+written; the web app returns its output unchanged.

@@ -5,19 +5,21 @@ import { describe, it, expect } from "vitest";
 import { initialState, reduce } from "../src/session/reducer.js";
 import {
   selectCurrentSteps,
+  selectDependencyNames,
   selectHistory,
   selectLanternTarget,
   selectRunbookTitle,
   selectUnreviewedCount,
   selectViewedEntry,
 } from "../src/session/selectors.js";
-import type { Action, SessionState } from "../src/session/types.js";
+import type { Action, HistoryEntry, SessionState } from "../src/session/types.js";
 import {
   cacheFlushRaw,
   dbFailoverRaw,
   CACHE_FLUSH_SCENARIO,
   DB_FAILOVER_SCENARIO,
 } from "../src/fixtures.js";
+import { CORRECTED_CACHE_FLUSH_TEXT } from "./correctedRunbook.js";
 
 // Helper: dispatch a sequence of actions from an initial state.
 function dispatch(state: SessionState, ...actions: Action[]): SessionState {
@@ -152,7 +154,7 @@ describe("RUN_REHEARSAL - all deps satisfied", () => {
 
 describe("RUN_REHEARSAL - missing dep", () => {
   function runWithMissingDep(): SessionState {
-    // cache-flush scenario intentionally missing cache-flush-permission
+    // The cache-flush sample scenario has no cache-flush-permission.
     let s = dispatch(
       initialState,
       { type: "SET_RAW_TEXT", text: cacheFlushRaw },
@@ -603,5 +605,146 @@ describe("selectRunbookTitle", () => {
   it("extracts the H1 from the db-failover fixture", () => {
     const s = { ...initialState, rawText: dbFailoverRaw };
     expect(selectRunbookTitle(s)).toBe("Database Failover Drill");
+  });
+});
+
+describe("correct and replay on the cache flush runbook", () => {
+  const fixtureText = cacheFlushRaw.replace(/\r\n|\r/g, "\n");
+  const OLD_HEADING = "## Obtain flush permission from the on-call lead";
+  const NEW_HEADING = "## Authorise the flush";
+  const NEXT_HEADING = "## Flush the cache";
+
+  function entryAt(state: SessionState, index: number): HistoryEntry {
+    const entry = state.history[index];
+    if (entry === undefined) throw new Error(`expected a history entry at ${String(index)}`);
+    return entry;
+  }
+
+  function snapshot(entry: HistoryEntry): HistoryEntry {
+    return JSON.parse(JSON.stringify(entry)) as HistoryEntry;
+  }
+
+  // 1-based line number of a heading, counted in the text itself.
+  function lineOf(text: string, heading: string): number {
+    const index = text.split("\n").indexOf(heading);
+    if (index === -1) throw new Error(`heading not found: ${heading}`);
+    return index + 1;
+  }
+
+  it("the corrected text differs from the fixture only in step three and the last Required line", () => {
+    const fixtureLines = fixtureText.split("\n");
+    const correctedLines = CORRECTED_CACHE_FLUSH_TEXT.split("\n");
+    const oldStart = fixtureLines.indexOf(OLD_HEADING);
+    const oldNext = fixtureLines.indexOf(NEXT_HEADING);
+    const newStart = correctedLines.indexOf(NEW_HEADING);
+    const newNext = correctedLines.indexOf(NEXT_HEADING);
+    expect(oldStart).toBeGreaterThan(0);
+    expect(newStart).toBe(oldStart);
+    // Everything before step three is identical.
+    expect(correctedLines.slice(0, newStart)).toEqual(fixtureLines.slice(0, oldStart));
+    // Everything from step four on is identical except the last Required line, which is
+    // followed by the empty string left by the final newline.
+    const oldTail = fixtureLines.slice(oldNext);
+    const newTail = correctedLines.slice(newNext);
+    expect(newTail.slice(0, -2)).toEqual(oldTail.slice(0, -2));
+    expect(oldTail.slice(-2)).toEqual([
+      "Required: `cache-host-reachable` (resource), `cache-flush-permission` (resource)",
+      "",
+    ]);
+    expect(newTail.slice(-2)).toEqual([
+      "Required: `cache-host-reachable` (resource), `second-reader-named` (assumption)",
+      "",
+    ]);
+  });
+
+  it("walks block, correct, replay and confirm: three runs, two revisions, run 1 untouched", () => {
+    // Point 1: load the fixture, run the sample scenario. Run 1 is blocked at the old step three.
+    let s = dispatch(
+      initialState,
+      { type: "LOAD_FIXTURE", fixtureId: "cache-flush-drill" },
+      { type: "SUBMIT_IMPORT" },
+      { type: "ACCEPT_ALL_PROPOSALS" },
+      { type: "ADVANCE_TO_SCENARIO" },
+      { type: "RUN_REHEARSAL" }
+    );
+    const run1 = entryAt(s, 0);
+    const run1AtPoint1 = snapshot(run1);
+    expect(s.stage).toBe("dead-step");
+    expect(run1.trace.outcome).toBe("blocked");
+    const blocked1 = run1.trace.blockedAt;
+    if (blocked1 === null) throw new Error("expected run 1 to be blocked");
+    expect(run1.steps.find((st) => st.id === blocked1.stepId)?.title).toBe(
+      "Obtain flush permission from the on-call lead"
+    );
+    expect(blocked1.missingDependencies).toEqual([
+      { name: "cache-flush-permission", kind: "resource" },
+    ]);
+    expect(blocked1.sourceLines).toEqual({
+      startLine: lineOf(fixtureText, OLD_HEADING),
+      endLine: lineOf(fixtureText, NEXT_HEADING) - 1,
+    });
+
+    // Point 2: correct the document and replay without touching a toggle.
+    s = dispatch(
+      s,
+      { type: "RETURN_TO_IMPORT" },
+      { type: "SET_RAW_TEXT", text: CORRECTED_CACHE_FLUSH_TEXT },
+      { type: "SUBMIT_IMPORT" },
+      { type: "ACCEPT_ALL_PROPOSALS" },
+      { type: "ADVANCE_TO_SCENARIO" }
+    );
+    // The scenario stage lists the new names. cache-flush-permission is gone, and the
+    // existing toggles keep their values. second-reader-named is new, so it starts false.
+    const names = selectDependencyNames(s);
+    expect(names.resources).toEqual(["cache-host-reachable", "app-read-only-mode"]);
+    expect(names.assumptions).toEqual(["ops-team-notified", "second-reader-named"]);
+    expect(Object.keys(s.scenarioResources)).not.toContain("cache-flush-permission");
+    expect(s.scenarioResources["cache-host-reachable"]).toBe(true);
+    expect(s.scenarioResources["app-read-only-mode"]).toBe(true);
+    expect(s.scenarioAssumptions["ops-team-notified"]).toBe(true);
+    expect(s.scenarioAssumptions["second-reader-named"]).toBe(false);
+
+    s = reduce(s, { type: "RUN_REHEARSAL" });
+    const run2 = entryAt(s, 1);
+    expect(run2.revisionId).not.toBe(run1.revisionId);
+    expect(run2.trace.revisionId).toBe(run2.revisionId);
+    expect(s.stage).toBe("dead-step");
+    const blocked2 = run2.trace.blockedAt;
+    if (blocked2 === null) throw new Error("expected run 2 to be blocked");
+    expect(run2.steps.find((st) => st.id === blocked2.stepId)?.title).toBe("Authorise the flush");
+    expect(blocked2.missingDependencies).toEqual([
+      { name: "second-reader-named", kind: "assumption" },
+    ]);
+
+    // Point 3: confirm the new name and run again on the same revision.
+    s = dispatch(
+      s,
+      { type: "RETURN_TO_REVIEW" },
+      { type: "ADVANCE_TO_SCENARIO" },
+      { type: "TOGGLE_ASSUMPTION", name: "second-reader-named" },
+      { type: "RUN_REHEARSAL" }
+    );
+    const run3 = entryAt(s, 2);
+    expect(s.stage).toBe("rehearsal");
+    expect(run3.trace.outcome).toBe("completed");
+    expect(run3.revisionId).toBe(run2.revisionId);
+    expect(run3.trace.revisionId).toBe(run3.revisionId);
+    const simulated = run3.trace.entries.filter((e) => e.label === "Simulated");
+    expect(run3.steps).toHaveLength(4);
+    expect(simulated.map((e) => e.stepId)).toEqual(run3.steps.map((st) => st.id));
+    const secondReader = run3.trace.entries.filter((e) => e.dependencyName === "second-reader-named");
+    expect(secondReader.length).toBeGreaterThan(0);
+    expect(secondReader.every((e) => e.label === "Assumed")).toBe(true);
+    expect(secondReader.some((e) => e.label === "Observed")).toBe(false);
+
+    // Point 4: three entries, and run 1 is exactly what it was at point 1.
+    expect(s.history.map((e) => e.runNumber)).toEqual([1, 2, 3]);
+    expect(entryAt(s, 0)).toEqual(run1AtPoint1);
+    expect(entryAt(s, 0).rawText).toBe(fixtureText);
+    expect(entryAt(s, 1).rawText).toBe(CORRECTED_CACHE_FLUSH_TEXT);
+    expect(entryAt(s, 2).rawText).toBe(CORRECTED_CACHE_FLUSH_TEXT);
+    for (const entry of s.history) {
+      expect(entry.trace.revisionId).toBe(entry.revisionId);
+    }
   });
 });

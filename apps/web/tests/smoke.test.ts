@@ -5,7 +5,8 @@ import { describe, it, expect } from "vitest";
 import { initialState, reduce } from "../src/session/reducer.js";
 import { cacheFlushRaw, CACHE_FLUSH_SCENARIO } from "../src/fixtures.js";
 import { buildReportText } from "../src/report.js";
-import { REHEARSAL_DISCLAIMER, REPORT_TITLE } from "../src/copy.js";
+import { generateReport } from "@graveyard-drill/engine";
+import { REHEARSAL_DISCLAIMER } from "../src/copy.js";
 import type { Action, SessionState } from "../src/session/types.js";
 
 function apply(state: SessionState, actions: Action[]): SessionState {
@@ -59,10 +60,15 @@ describe("smoke: cache-flush-drill, block then correct and replay", () => {
     expect(state.history).toHaveLength(1);
     expect(firstRun.runNumber).toBe(1);
 
-    // 6. Edit the document: list cache-flush-permission in the sample scenario table.
-    const anchor = "| app-read-only-mode | |";
+    // 6. Edit the document: add one sentence to step three. The edit gives a new revision id.
+    //    It does not feed the scenario, so the replay below toggles the resource itself.
+    const anchor =
+      "Record the authorisation in the incident thread with the approver name and timestamp.";
     expect(originalText).toContain(anchor);
-    const editedText = originalText.replace(anchor, `${anchor}\n| cache-flush-permission | |`);
+    const editedText = originalText.replace(
+      anchor,
+      `${anchor}\nIf the on-call lead is unreachable, ask the deputy to authorise.`
+    );
     expect(editedText).not.toBe(originalText);
     state = apply(state, [
       { type: "RETURN_TO_IMPORT" },
@@ -93,9 +99,10 @@ describe("smoke: cache-flush-drill, block then correct and replay", () => {
     expect(firstRun.rawText).toBe(originalText);
     expect(secondRun.rawText).toBe(editedText);
 
-    // 11. The exported report has the disclaimer on one line and no claim that production is safe.
+    // 11. The exported report is the engine report, with the disclaimer on one line and
+    //     no claim that production is safe.
     const report = buildReportText(secondRun);
-    expect(report.split("\n")[0]).toBe(REPORT_TITLE);
+    expect(report).toBe(generateReport(secondRun.trace, secondRun.meta));
     expect(report.split("\n")).toContain(REHEARSAL_DISCLAIMER);
     expect(report).toContain("A passing rehearsal does not mean production is safe.");
     const lower = report.toLowerCase();

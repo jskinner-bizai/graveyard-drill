@@ -775,3 +775,61 @@ Spec:
 **Not verified:** no check was run in this session. `npm install`, `npm run typecheck`, `npm test` and `npm run build` are to be run by the user.
 
 **Checks run after the second and third sessions (by hand, 2026-12-01):** the second session ran from 5:43 PM to 5:55 PM. Checks at 5:58 PM: npm install ok, typecheck clean, build clean, 61 engine tests passing, 267 of 284 web tests passing and 17 failing. The third session ran from 5:59 PM to 6:04 PM. Checks at 6:09 PM: npm install ok, typecheck clean, 61 engine tests passing, 299 web tests passing, build clean.
+
+---
+
+## 2026-12-01 (fourth session)
+
+**Surface:** Kiro CLI chat, model Auto. No shell access in this session; every change is a static file edit. Nothing below was run.
+
+**Prompt summary:** User gave the check results for commit d732791 (2026-12-01, 6:09 PM) and asked for: cleaner fixtures (no self-announcing text, no real product names), the correct and replay story pinned in tests, bookkeeping, and one report generator in the engine again.
+
+**Correction to the 2026-11-12 entry:** the first engine spec had 33 acceptance criteria, not 29. The old entry is unchanged.
+
+**Check results received (d732791):** `npm install` ok, typecheck clean, 61 engine tests and 299 web tests passing, build clean. This session has not been checked. The results of `npm run typecheck`, `npm test` and `npm run build` for the files below are to be added by the user.
+
+**Spec first, then files**
+
+Spec:
+- `.kiro/specs/rehearsal-engine/requirements.md`: added US-6.7 (title with a colon, the safety sentence on one line, no double hyphen dash, one report generator in the engine).
+- `.kiro/specs/rehearsal-engine/design.md`: the report output structure now shows the new title, the `Trace:`, `Blocked:`, `Outcome:` and `Disclaimer:` headings and the three disclaimer sentences on separate lines.
+- `.kiro/specs/rehearsal-engine/tasks.md`: ticked the T-9 Verify sub-step and every T-10 sub-step (work from session 07, checks run 2026-11-13). Added T-11 for the report change: the two file sub-steps ticked, Verify unticked.
+- `.kiro/specs/web-rehearsal/design.md`: the fixture section uses `solo-night-shift` and no longer says the scenario was left incomplete on purpose. Added a short section on the correct and replay path. The ReportPanel paragraph, PW-4 and the directory layout match the new report code. The `REPORT_*` wording rows are removed from the copy table, with a note that the wording lives in the engine.
+- `.kiro/specs/web-rehearsal/tasks.md`: T-W8 (PW-4), T-W12 (`report.test.ts`), T-W15 (ReportPanel), T-W17 steps 6, 7 and 11, and the T-W13 App bullet updated. Added T-W19 with the sub-steps for this session ticked and its Verify sub-step unticked.
+
+Fixtures and web source:
+- `fixtures/cache-flush-drill.md`: removed the paragraph about the sample scenario, the scenario heading and table, the note and the bold sentence under step three. The two commands now use `cryptctl`, and step one no longer names a port. Titles, step order, the intro and every Required line are as they were.
+- `fixtures/db-failover-drill.md`: the notify sentence names `#incidents` on `tombstone.chat.internal` with no product name and no parenthesis. Same number of lines, so no line moved.
+- `apps/web/src/fixtures.ts`: sample scenario renamed from `nominal-cache-flush` to `solo-night-shift`, same resources and assumption, comment rewritten to say what the scenario contains.
+- `apps/web/src/report.ts`: `buildReportText` returns the engine's `generateReport(entry.trace, entry.meta)`. `reportFileName` is unchanged. Blob and clipboard stay in `ReportPanel.tsx`, which is not changed.
+- `apps/web/src/copy.ts`: removed `REPORT_TITLE`, the eight `REPORT_FIELD_*` constants, the four `REPORT_HEADING_*` constants, `REPORT_SIMULATION_NOTE` and `REPORT_VERIFY_NOTE`. `REHEARSAL_DISCLAIMER` stays and has a comment that `report.test.ts` checks it against the report.
+- `apps/web/src/App.tsx`: the result screen is chosen from the viewed entry's outcome on the `rehearsal`, `dead-step` and `history` stages. See "Code fix" below.
+
+Engine:
+- `packages/engine/src/report.ts`: title `Graveyard Drill: Rehearsal Report` with an underline as long as the title, headings `Trace:`, `Blocked:`, `Outcome:` and `Disclaimer:`, and the three disclaimer sentences each on their own line. No other file in `packages/engine/src` changed.
+- `packages/engine/tests/report.test.ts`: asserts the title line and underline, the new headings, the safety sentence as a whole line, exactly one "production is safe", and no double hyphen anywhere in the text.
+
+Web tests:
+- `apps/web/tests/correctedRunbook.ts`: new. `CORRECTED_CACHE_FLUSH_TEXT`, the cleaned cache flush runbook with the new step three ("Authorise the flush") and the new last Required line of step four. Test data, not a fixture.
+- `apps/web/tests/session.test.ts`: added the reducer-level correct and replay case (all four points) and a test that the corrected text differs from the fixture only in step three and the last Required line. Reworded one comment that said the scenario was missing the permission on purpose.
+- `apps/web/tests/CorrectReplay.test.tsx`: new. The same case through the rendered app with user-event, the corrected text set with `fireEvent.change`, buttons matched by regular expression.
+- `apps/web/tests/smoke.test.ts`: the document edit no longer targets the removed table. It adds one sentence to step three, which still gives a new revision id. The final step compares `buildReportText` with the engine's `generateReport` and checks the disclaimer line against `REHEARSAL_DISCLAIMER`.
+- `apps/web/tests/report.test.ts`: rewritten. `buildReportText` equals the engine report, the report has a line equal to `REHEARSAL_DISCLAIMER` (this is the test that keeps `copy.ts` and the engine in step), no double hyphen, trace and blocked content, determinism, file name.
+- `apps/web/tests/properties.test.ts`: PW-4 also asserts equality with `generateReport`. Removed a hyphen divider line under the opening comment.
+- `apps/web/tests/extractor.test.ts`: the describe title used a double hyphen as a dash. Now a colon.
+- `docs/kiro-log.md`: this entry.
+
+**Code fix, found while writing the correct and replay test:** point 4 asks for run 1 to still show its own blocked step and source passage after run 3 completed. `App.tsx` only chose the screen from the viewed entry on the `history` stage. After run 3 the stage is `rehearsal`, so selecting run 1 rendered `RehearsalStage`, which has no source passage and no ghost nodes. The reverse also held: with the latest run blocked, selecting an earlier completed run rendered `DeadStepStage` with "No blocked step data". US-W6.3 and US-W6.4 and the web design.md ("the screen shown is determined by the viewed entry's outcome, not by `state.stage` alone") ask for the entry's own screen, so `App.tsx` now picks the screen from the viewed entry on all three result stages. The reducer, the selectors and the extractor are not changed. The existing history navigation test in `App.test.tsx` is on the dead step path and is unaffected.
+
+**Points 1 to 4 checked against the code by reading, not by running:** `SUBMIT_IMPORT` keeps toggles for names that survive and drops the rest, and `mergeToggleMap` gives a new name `false`, so run 2 blocks on `second-reader-named` alone and `cache-flush-permission` leaves the scenario list. `RETURN_TO_REVIEW` and `ADVANCE_TO_SCENARIO` keep the reviewed steps and toggles, so run 3 uses the same revision as run 2. The reducer only appends to history.
+
+**Not as the prompt described:** the opening comments of `contrast.test.ts`, `extractor.test.ts`, `properties.test.ts` and `session.test.ts` already used colons (changed on 2026-12-01 in the first session, per its entry). The only double hyphen dashes I found in `apps/web/tests` were the describe title in `extractor.test.ts` and a divider line in `properties.test.ts`, both fixed. I did not open every line of every test file.
+
+**Found and not checked**
+- I could not search the repo. Files I did not open may still pin the old fixture text, the old scenario name or old line numbers: `packages/engine/tests/parser.test.ts`, `rehearsal.test.ts`, `properties.test.ts`, `hash.test.ts`, `LineGutter.test.tsx`, and the lower parts of `contrast.test.ts`, `TraceList.test.tsx`, `StepMarker.test.tsx` and `SceneHeader.test.tsx`. In the tests I did read, none pins a fixture line number.
+- The `smoke.test.ts` edit and the "step three" sentence it adds are test data. The replay completes because the test toggles `cache-flush-permission`, as before.
+- The extractor unit test still finds the step titles it looks for. The fixture titles did not change.
+
+**Not verified:** no check was run in this session. `npm install`, `npm run typecheck`, `npm test` and `npm run build` are to be run by the user.
+
+**Checks run after this session (by hand, 2026-12-01, 6:19 PM):** the session ran from 6:10 PM to 6:18 PM. npm install ok, typecheck clean, 63 engine tests passing, 302 web tests passing, build clean.

@@ -67,25 +67,18 @@ export default function App(): JSX.Element {
         return <ReviewStage dispatch={dispatch} state={state} />;
       case "scenario":
         return <ScenarioStage dispatch={dispatch} state={state} />;
-      case "rehearsal": {
-        return (
-          <RehearsalStage dispatch={dispatch} state={state} onAnnounce={handleAnnounce} />
-        );
-      }
-      case "dead-step": {
-        return (
-          <DeadStepStage dispatch={dispatch} state={state} onAnnounce={handleAnnounce} />
-        );
-      }
+      case "rehearsal":
+      case "dead-step":
       case "history": {
-        // Choose the screen based on the viewed entry's outcome.
+        // Choose the screen from the viewed entry's outcome, not from the stage alone.
+        // Selecting an earlier run does not change the stage, so a blocked run 1 must
+        // still show its dead step when the latest run completed.
         const viewed = selectViewedEntry(state);
-        if (viewed !== null && viewed.trace.outcome === "blocked") {
-          return (
-            <DeadStepStage dispatch={dispatch} state={state} onAnnounce={handleAnnounce} />
-          );
-        }
-        return (
+        const showDeadStep =
+          viewed !== null ? viewed.trace.outcome === "blocked" : state.stage === "dead-step";
+        return showDeadStep ? (
+          <DeadStepStage dispatch={dispatch} state={state} onAnnounce={handleAnnounce} />
+        ) : (
           <RehearsalStage dispatch={dispatch} state={state} onAnnounce={handleAnnounce} />
         );
       }

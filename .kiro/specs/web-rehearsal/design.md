@@ -51,7 +51,7 @@ apps/web/
       global.css            resets, font stacks, base layout
       reduced-motion.css    @media (prefers-reduced-motion: reduce) overrides
   tests/
-    session.test.ts         reducer + selectors, no DOM
+    session.test.ts         reducer + selectors, no DOM, plus the correct and replay case
     extractor.test.ts       property tests with fast-check
     contrast.test.ts        WCAG contrast ratio assertions against tokens.ts table
     ImportStage.test.tsx    @testing-library/react + jsdom
@@ -60,10 +60,14 @@ apps/web/
     RehearsalStage.test.tsx
     DeadStepStage.test.tsx
     App.test.tsx            click-through of the full loop, lantern uniqueness per click
-    report.test.ts          exported report: title with a colon, one line disclaimer from copy.ts
+    report.test.ts          exported report: equals the engine report, the disclaimer is one line
+                            equal to the copy.ts constant, no double hyphen dash
     lantern.test.ts         lantern invariant: exactly one action at a time
     properties.test.ts      fast-check: extractor + replay + history invariants
     smoke.test.ts           reducer-level full loop against cache-flush-drill fixture
+    CorrectReplay.test.tsx  correct and replay through the rendered app: three runs, two
+                            revisions, run 1 unchanged
+    correctedRunbook.ts     the corrected cache flush text as one exported constant
     TraceList.test.tsx      every entry shows its own badge, title and dependency
     StepMarker.test.tsx     one class and one aria-label per state, hover and glow rules
     SceneHeader.test.tsx    sibling header with name and tagline, decorative SVG, moon token
@@ -807,10 +811,15 @@ empty element. It has no live-region role of its own: `ReportPanel` calls `onAnn
 and the live region in `App` speaks the message once. The panel does not render the
 disclaimer. Each result screen renders `REHEARSAL_DISCLAIMER` once, next to the
 outcome, so it is always visible before the user exports. The exported report text is
-built by `buildReportText` in `apps/web/src/report.ts`, not by the engine's
-`generateReport`. It takes its title (`REPORT_TITLE`, with a colon) and its disclaimer
-sentence (`REHEARSAL_DISCLAIMER`, the same constant the screens use) from `copy.ts`.
-The sentence is on one line of its own, and the text has no double hyphen dashes.
+built by `buildReportText` in `apps/web/src/report.ts`, which returns
+`generateReport(entry.trace, entry.meta)` from the engine and adds nothing to it. The
+web holds no second copy of the report wording. The title ("Graveyard Drill: Rehearsal
+Report", with a colon) and the disclaimer sentence are in
+`packages/engine/src/report.ts`. The sentence is on one line of its own, and the text
+has no double hyphen dashes. `copy.ts` keeps `REHEARSAL_DISCLAIMER` for the screens,
+and `report.test.ts` asserts that the report has a line equal to that constant, so the
+two cannot drift apart. What the web adds is the file name (`reportFileName`), the
+`Blob` and the clipboard call.
 
 ---
 
@@ -881,12 +890,6 @@ dry: a tired, kind on-call engineer, not a product page.
 | REPORT_BTN_COPY | "Copy report" |
 | REPORT_STATUS_COPIED | "Copied." |
 | REPORT_STATUS_DOWNLOADED | "Downloaded." |
-| REPORT_TITLE | "Graveyard Drill: Rehearsal Report" |
-| REPORT_FIELD_RUNBOOK, REPORT_FIELD_SCENARIO, REPORT_FIELD_REVISION, REPORT_FIELD_STEPS | "Runbook", "Scenario", "Revision", "Steps" |
-| REPORT_FIELD_STEP, REPORT_FIELD_TITLE, REPORT_FIELD_LINES, REPORT_FIELD_MISSING | "Step", "Title", "Lines", "Missing" |
-| REPORT_HEADING_TRACE, REPORT_HEADING_BLOCKED, REPORT_HEADING_OUTCOME, REPORT_HEADING_DISCLAIMER | "Trace:", "Blocked:", "Outcome:", "Disclaimer:" |
-| REPORT_SIMULATION_NOTE | "This report describes a simulation only." |
-| REPORT_VERIFY_NOTE | "Verify assumptions against the real environment before acting on this runbook." |
 | LANTERN_ARIA | "Next action" |
 | GHOST_ARIA_PREFIX | "Missing dependency:" |
 | FOCUS_SKIP | "Skip to main content" |
@@ -917,6 +920,9 @@ dry: a tired, kind on-call engineer, not a product page.
 | LINE_GUTTER_ARIA | "Source passage, lines {start} to {end}" |
 | VIEWING_RUN_NOTICE | "Viewing run {n}, an earlier run. The runbook text shown here is the snapshot from that run." |
 | VIEWING_BACK_TO_LATEST | "Back to latest run" |
+
+The wording of the exported report (title, field names, headings, the three disclaimer
+sentences) is not in this table. It lives in `packages/engine/src/report.ts` only.
 
 Two user-visible strings live outside `copy.ts` because they are data, not interface
 copy: the `<title>` in `index.html` (static HTML cannot import a module) and the
@@ -950,14 +956,32 @@ as constants in the web app, not in the engine.
 
 ```ts
 const CACHE_FLUSH_SCENARIO = {
-  name: "nominal-cache-flush",
+  name: "solo-night-shift",
   availableResources: ["cache-host-reachable", "app-read-only-mode"],
   confirmedAssumptions: ["ops-team-notified"],
 };
 ```
 
-Intentionally omits `cache-flush-permission`, causing the rehearsal to block at
-"Obtain flush permission from the on-call lead".
+The scenario contains no `cache-flush-permission`, so the rehearsal blocks at
+"Obtain flush permission from the on-call lead" with one missing dependency,
+`cache-flush-permission` (resource). The fixture text does not say this. The
+runbook has no sample scenario section and no note about where it will stop; the
+visitor finds the dead step by running it. The fixture names no real product: its
+two commands use a made up tool, `cryptctl`.
+
+### Correct and replay on this fixture
+
+The corrected text used by `session.test.ts` and `CorrectReplay.test.tsx` is the
+fixture with two changes, kept as one exported constant in
+`apps/web/tests/correctedRunbook.ts` (not a third fixture). Step three becomes
+"Authorise the flush" and requires `ops-team-notified` (assumption) and
+`second-reader-named` (assumption). The last line of step four becomes
+`Required: cache-host-reachable (resource), second-reader-named (assumption)`, with
+the names in backticks. Run 1 blocks at the old step three. Run 2 uses the corrected
+text and blocks at "Authorise the flush" on `second-reader-named` alone, because a
+name that is new after an edit starts unconfirmed (US-W3.7). Run 3 confirms that name
+and completes against the same revision as run 2. Run 1 keeps its own document
+snapshot, blocked step and entries.
 
 ### db-failover-drill sample scenario
 
@@ -1023,11 +1047,13 @@ forAll(historyEntry) =>
 ### PW-4 Report determinism
 
 The exported report string is a pure function of the history entry: building it twice
-from the same entry gives the same string.
+from the same entry gives the same string, and it is the string the engine produces
+for that entry's trace and metadata.
 
 ```
 forAll(historyEntry) =>
   buildReportText(entry) === buildReportText(entry)
+  AND buildReportText(entry) === generateReport(entry.trace, entry.meta)
 ```
 
 ### PW-5 Lantern uniqueness

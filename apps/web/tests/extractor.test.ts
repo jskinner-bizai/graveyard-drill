@@ -19,7 +19,7 @@ function stepByTitle(text: string, titleFragment: string): ParsedStep {
   return found;
 }
 
-describe("extractDependencies -- unit tests against cache-flush-drill", () => {
+describe("extractDependencies: unit tests against cache-flush-drill", () => {
   it("Check current cache hit rate step yields exactly one proposal", () => {
     const step = stepByTitle(cacheFlushRaw, "check current cache hit rate");
     const proposals = extractDependencies(step);

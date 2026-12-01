@@ -233,21 +233,21 @@ export function generateReport(trace: Trace, meta: ReportMetadata): string;
 ### Output structure
 
 ```
-Graveyard Drill -- Rehearsal Report
-====================================
+Graveyard Drill: Rehearsal Report
+=================================
 Runbook : <runbookTitle>
 Scenario: <scenarioName>
 Revision: <revisionId>
 Steps   : <totalSteps>
 
---- Trace ---
+Trace:
 
 [Observed  ] step-4   "Check disk space"       (resource: disk-space-ok)
 [Assumed   ] step-4   "Check disk space"       (assumption: host-reachable)
 [Simulated ] step-4   "Check disk space"
 [Unresolved] step-9   "Restart service"        (resource: systemd-available)
 
---- Blocked ---
+Blocked:
 
 Step    : step-9
 Title   : Restart service
@@ -255,22 +255,26 @@ Lines   : 42-47
 Missing :
   - systemd-available (resource)
 
---- Disclaimer ---
+Disclaimer:
 
-This report describes a simulation only. A passing rehearsal does not mean
-production is safe. Verify assumptions against the real environment before
-acting on this runbook.
+This report describes a simulation only.
+A passing rehearsal does not mean production is safe.
+Verify assumptions against the real environment before acting on this runbook.
 ```
 
-When outcome is `"completed"`, the `--- Blocked ---` section is replaced with:
+The underline under the title is as long as the title. When outcome is `"completed"`,
+the `Blocked:` section is replaced with:
 
 ```
---- Outcome ---
+Outcome:
 
 All steps completed. No missing dependencies found.
 ```
 
-The disclaimer is always present.
+The disclaimer is always present. Each of its three sentences is on its own line, so
+the sentence `A passing rehearsal does not mean production is safe.` is never broken
+across lines. No heading or separator uses a double hyphen as a dash. The web app
+returns this output unchanged and holds no copy of the wording.
 
 ---
 

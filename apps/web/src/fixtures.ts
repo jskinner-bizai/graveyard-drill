@@ -7,9 +7,9 @@ import type { Scenario } from "@graveyard-drill/engine";
 export { cacheFlushRaw, dbFailoverRaw };
 
 // Sample scenario for cache-flush-drill.
-// Intentionally omits cache-flush-permission, causing rehearsal to block at step 3.
+// Two resources are available and one assumption is confirmed. It has no cache-flush-permission.
 export const CACHE_FLUSH_SCENARIO: Scenario = {
-  name: "nominal-cache-flush",
+  name: "solo-night-shift",
   availableResources: ["cache-host-reachable", "app-read-only-mode"],
   confirmedAssumptions: ["ops-team-notified"],
 };
