@@ -33,18 +33,28 @@ const ASSUMED_TINT = "#242432"; // assumed at 12% over surface
 const SIMULATED_TINT = "#1f2a2a"; // simulated at 12% over surface
 const UNRESOLVED_TINT = "#1d1b21"; // unresolved at 6% over surface (12% fails AA)
 const UNRESOLVED_HIGHLIGHT = "#261b1d"; // unresolved at 15% over bg, behind source lines
-const FOG_PEAK = "#111417"; // fog mist at 4% over bg, behind the scene title
+const SKY_TOP = "#070b14"; // top of the page sky gradient
+const SKY_HORIZON = "#10161f"; // lowest sky colour, near the header ground line
+const FOG_PEAK = "#272f3a"; // fog mist at 14% over sky-horizon, the brightest fog point
+// The ground colour (--color-ground) has no text on it, so it has no contrast row.
 
 /**
  * Derived tokens defined in tokens.css. A test checks that each line below appears
- * in tokens.css exactly as written here. The moon and fog values sit behind no text
- * except the fog, which is covered by FOG_PEAK in PALETTE_PAIRS.
+ * in tokens.css exactly as written here. The moon, the lantern glow and the ground
+ * have no text on them. The sky tokens and the brightest fog point have rows in
+ * PALETTE_PAIRS.
  */
 export const DERIVED_TOKENS: Record<string, string> = {
   "--color-moon-fill": "rgba(232, 201, 122, 0.18)",
-  "--color-fog-clear": "rgba(10, 12, 15, 0)",
-  "--color-fog-mist": "rgba(180, 200, 220, 0.04)",
-  "--color-fog-mist-faint": "rgba(180, 200, 220, 0.03)",
+  "--color-moon-disc": "rgba(232, 201, 122, 0.42)",
+  "--color-moon-halo-clear": "rgba(232, 201, 122, 0)",
+  "--color-lantern-glow-strong": "rgba(232, 201, 122, 0.4)",
+  "--color-fog-clear": "rgba(180, 200, 220, 0)",
+  "--color-fog-mist": "rgba(180, 200, 220, 0.14)",
+  "--color-fog-mist-faint": "rgba(180, 200, 220, 0.08)",
+  "--color-sky-top": SKY_TOP,
+  "--color-sky-horizon": SKY_HORIZON,
+  "--color-ground": "#0d1117",
   "--color-observed-tint": OBSERVED_TINT,
   "--color-assumed-tint": ASSUMED_TINT,
   "--color-simulated-tint": SIMULATED_TINT,
@@ -115,6 +125,14 @@ export const PALETTE_PAIRS: PalettePair[] = [
   { fg: UNRESOLVED, bg: UNRESOLVED_HIGHLIGHT,   label: "unresolved on unresolved-highlight",   minRatio: 4.5 },
 
   // scene title and tagline over the brightest point of the fog
-  { fg: TEXT_PRIMARY, bg: FOG_PEAK,    label: "text-primary on fog-peak",    minRatio: 12.0 },
-  { fg: TEXT_SECONDARY, bg: FOG_PEAK,  label: "text-secondary on fog-peak",  minRatio: 6.0 },
+  { fg: TEXT_PRIMARY, bg: FOG_PEAK,    label: "text-primary on fog-peak",    minRatio: 9.5 },
+  { fg: TEXT_SECONDARY, bg: FOG_PEAK,  label: "text-secondary on fog-peak",  minRatio: 4.5 },
+
+  // page text over the sky gradient: the darkest and the lightest sky colour
+  { fg: TEXT_PRIMARY, bg: SKY_TOP,       label: "text-primary on sky-top",       minRatio: 14.0 },
+  { fg: TEXT_SECONDARY, bg: SKY_TOP,     label: "text-secondary on sky-top",     minRatio: 6.5 },
+  { fg: TEXT_DIM, bg: SKY_TOP,           label: "text-dim on sky-top",           minRatio: 4.5 },
+  { fg: TEXT_PRIMARY, bg: SKY_HORIZON,   label: "text-primary on sky-horizon",   minRatio: 13.0 },
+  { fg: TEXT_SECONDARY, bg: SKY_HORIZON, label: "text-secondary on sky-horizon", minRatio: 6.0 },
+  { fg: TEXT_DIM, bg: SKY_HORIZON,       label: "text-dim on sky-horizon",       minRatio: 4.4 },
 ];

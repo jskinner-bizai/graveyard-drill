@@ -3,9 +3,11 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { StepMarker, type StepMarkerState } from "../src/components/StepMarker.js";
+import { STONE_PATH } from "../src/components/stonePath.js";
 import { readSource } from "./readSource.js";
 
 const stepMarkerCss = readSource("components/StepMarker.css");
+const globalCss = readSource("styles/global.css");
 
 const CASES: Array<{ state: StepMarkerState; name: string }> = [
   { state: "default", name: "Step 2: Open the gate" },
@@ -64,5 +66,35 @@ describe("StepMarker.css", () => {
       expect(stepMarkerCss).toContain(`.step-marker--${state}`);
     }
     expect(stepMarkerCss).toContain(".step-marker--default");
+  });
+});
+
+describe("StepMarker size and label", () => {
+  it("draws the stone at its designed 48 by 64 size from the shared outline", () => {
+    const { container } = render(<StepMarker index={1} title="Gate" state="default" />);
+    const svg = container.querySelector("svg");
+    expect(svg?.getAttribute("width")).toBe("48");
+    expect(svg?.getAttribute("height")).toBe("64");
+    expect(svg?.getAttribute("viewBox")).toBe("0 0 48 64");
+    expect(container.querySelector(".step-marker__stone")?.getAttribute("d")).toBe(STONE_PATH);
+  });
+
+  it("keeps the stone from shrinking and the label on one line", () => {
+    expect(stepMarkerCss).toMatch(
+      /\.step-marker__svg\s*\{[^}]*flex:\s*none[^}]*width:\s*48px[^}]*height:\s*64px/
+    );
+    expect(stepMarkerCss).toMatch(/\.step-marker__label\s*\{[^}]*white-space:\s*nowrap/);
+    // The marker may grow to fit its label. A fixed 48px width would wrap it.
+    expect(stepMarkerCss).toMatch(/\.step-marker\s*\{[^}]*min-width:\s*48px/);
+    expect(stepMarkerCss).not.toMatch(/\.step-marker\s*\{[^}]*(?<![-\w])width:/);
+  });
+
+  it("gives the path column room for the stone and its label", () => {
+    expect(globalCss).toMatch(/\.graveyard-layout\s*\{[^}]*grid-template-columns:\s*136px/);
+  });
+
+  it("keeps the label as one text node, so 'Blocked here.' is not split", () => {
+    render(<StepMarker index={3} title="Gate" state="blocked" />);
+    expect(screen.getByText("Blocked here.").children).toHaveLength(0);
   });
 });

@@ -1,13 +1,50 @@
-/* ThreadLine.css: vertical thread between step markers. */
+/* ThreadLine.css: the thread between step markers. The state class sets the colour. */
 
 .thread-line {
   display: flex;
   justify-content: center;
   width: 48px;
-  height: 32px;
+  height: 44px;
   flex-shrink: 0;
 }
 
 .thread-line__svg {
   display: block;
+  flex: none;
+  overflow: visible;
+}
+
+.thread-line__strand,
+.thread-line__fray {
+  fill: none;
+  stroke-linecap: round;
+  stroke-width: 2;
+}
+
+.thread-line__fray {
+  stroke-width: 1.5;
+}
+
+/* Satisfied: lit. */
+.thread-line--satisfied .thread-line__strand {
+  stroke: var(--color-thread-active);
+}
+
+/* Pending: not yet walked. */
+.thread-line--pending .thread-line__strand {
+  stroke: var(--color-border);
+  stroke-dasharray: 4 4;
+}
+
+/* After the dead step: dashed and dim. */
+.thread-line--dashed-dim .thread-line__strand {
+  stroke: var(--color-border);
+  stroke-dasharray: 4 4;
+  opacity: 0.4;
+}
+
+/* The blocked transition: two frayed ends with a gap, in the unresolved colour. */
+.thread-line--broken .thread-line__strand,
+.thread-line--broken .thread-line__fray {
+  stroke: var(--color-unresolved);
 }

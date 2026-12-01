@@ -5,12 +5,16 @@
   flex-direction: column;
   align-items: center;
   gap: var(--space-2);
-  width: 48px;
+  min-width: 48px;
   cursor: default;
 }
 
+/* The stone keeps its designed 48 by 64 size and never shrinks. */
 .step-marker__svg {
   display: block;
+  flex: none;
+  width: 48px;
+  height: 64px;
 }
 
 /* Default stone. */
@@ -86,6 +90,7 @@
   font-size: var(--text-sm);
   line-height: 1.4;
   text-align: center;
+  white-space: nowrap;
   color: var(--color-text-primary);
 }
 

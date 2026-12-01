@@ -8,6 +8,8 @@ import App from "../src/App.js";
 import { Legend } from "../src/components/Legend.js";
 import { GhostNode } from "../src/components/GhostNode.js";
 import { ThreadLine } from "../src/components/ThreadLine.js";
+import { SceneHeader } from "../src/components/SceneHeader.js";
+import { StepMarker } from "../src/components/StepMarker.js";
 import {
   DEAD_HEADING,
   FOCUS_SKIP,
@@ -16,12 +18,13 @@ import {
   REVIEW_HEADING,
   SCENARIO_HEADING,
 } from "../src/copy.js";
-import { readSource } from "./readSource.js";
+import { readSource, readSourceFiles } from "./readSource.js";
 
 const reducedMotionCss = readSource("styles/reduced-motion.css");
 const globalCss = readSource("styles/global.css");
 const ghostCss = readSource("components/GhostNode.css");
 const sceneCss = readSource("components/SceneHeader.css");
+const lanternCss = readSource("components/LanternBadge.css");
 
 afterEach(() => {
   cleanup();
@@ -233,16 +236,79 @@ describe("T-W16: state is carried by text", () => {
 });
 
 describe("T-W16: reduced motion", () => {
-  it("turns off every animation and transition, which covers ghost-drift and fog-drift", () => {
+  it("turns off every animation and transition, which covers every keyframe by name", () => {
     expect(reducedMotionCss).toContain("@media (prefers-reduced-motion: reduce)");
     expect(reducedMotionCss).toMatch(/\*,[\s\S]*\{[^}]*animation:\s*none\s*!important/);
     expect(reducedMotionCss).toMatch(/transition:\s*none\s*!important/);
-    // The keyframes exist and are driven by plain rules, so the override above wins.
-    expect(ghostCss).toContain("@keyframes ghost-drift");
-    expect(ghostCss).toMatch(/animation:\s*ghost-drift/);
-    expect(ghostCss).not.toContain("!important");
-    expect(sceneCss).toContain("@keyframes fog-drift");
-    expect(sceneCss).not.toContain("!important");
     expect(globalCss).toContain('@import "./reduced-motion.css"');
+
+    // Each keyframe exists, is driven by a plain animation declaration in the same
+    // file, and that file never uses !important, so the override above always wins.
+    const keyframeSources: Array<{ name: string; css: string }> = [
+      { name: "ghost-drift", css: ghostCss },
+      { name: "fog-drift-left", css: sceneCss },
+      { name: "fog-drift-right", css: sceneCss },
+      { name: "lantern-pulse", css: lanternCss },
+    ];
+    for (const { name, css } of keyframeSources) {
+      expect(css, name).toContain(`@keyframes ${name}`);
+      expect(css, name).toMatch(new RegExp(`animation:\\s*${name}\\s`));
+      expect(css, name).not.toContain("!important");
+    }
+  });
+
+  it("keeps the lantern glow, the ghost and the fog static but visible when motion is off", () => {
+    // With animation removed, these rules still draw the glow, the ghost and the fog.
+    expect(lanternCss).toMatch(/\[data-lantern="true"\]\s*\{[^}]*box-shadow:\s*0 0 6px 0 var\(--color-lantern-glow\)/);
+    expect(ghostCss).toMatch(/\.ghost-node__body\s*\{[^}]*fill:/);
+    expect(sceneCss).toMatch(/\.scene-header__fog--low\s*\{[^}]*background-image:/);
+  });
+});
+
+describe("T-W20: the new shapes", () => {
+  it("every decorative SVG is hidden from assistive technology and cannot take focus", () => {
+    const { container } = render(
+      <div>
+        <SceneHeader />
+        <StepMarker index={1} title="Gate" state="blocked" />
+        <ThreadLine state="broken" />
+        <GhostNode name="cache-flush-permission" kind="resource" />
+      </div>
+    );
+    const svgs = container.querySelectorAll("svg");
+    expect(svgs.length).toBeGreaterThanOrEqual(4);
+    for (const svg of Array.from(svgs)) {
+      expect(svg.getAttribute("aria-hidden")).toBe("true");
+      expect(svg.getAttribute("focusable")).toBe("false");
+      expect(svg.hasAttribute("tabindex")).toBe(false);
+    }
+  });
+
+  it("the fog and the ground strip never catch clicks or hide a control", () => {
+    expect(sceneCss).toMatch(/\.scene-header__fog\s*\{[^}]*pointer-events:\s*none/);
+    expect(globalCss).toMatch(/body::after\s*\{[^}]*pointer-events:\s*none/);
+  });
+
+  it("keyboard focus rings stay: one global lantern outline, never removed by the new CSS", () => {
+    expect(globalCss).toMatch(/:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--color-lantern\)/);
+    for (const css of [lanternCss, ghostCss, sceneCss, readSource("components/ThreadLine.css")]) {
+      expect(css).not.toMatch(/outline\s*:\s*(none|0)/);
+    }
+    // The pulsing lantern glow is a box shadow, so it cannot cover the outline.
+    expect(lanternCss).not.toMatch(/outline/);
+  });
+
+  it("the lantern glow belongs to the data-lantern attribute alone", () => {
+    const all = readSourceFiles([".css"]);
+    const users = Object.entries(all).filter(([, css]) => /animation:\s*lantern-pulse/.test(css));
+    expect(users.map(([path]) => path)).toEqual(["src/components/LanternBadge.css"]);
+    expect(lanternCss).toMatch(/\[data-lantern="true"\]\s*\{[^}]*animation:\s*lantern-pulse/);
+  });
+
+  it("the pulsing glow sits on the one lantern element in the running app", () => {
+    render(<App />);
+    const lantern = lanternElement();
+    expect(lantern.getAttribute("data-lantern")).toBe("true");
+    expect(document.querySelectorAll("[data-lantern]")).toHaveLength(1);
   });
 });

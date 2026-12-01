@@ -100,3 +100,61 @@ describe("tokens.css and tokens.ts", () => {
     });
   }
 });
+
+describe("visual pass: new tokens are used and defined", () => {
+  const NEW_TOKENS = [
+    "--color-moon-disc",
+    "--color-moon-halo-clear",
+    "--color-lantern-glow-strong",
+    "--color-sky-top",
+    "--color-sky-horizon",
+    "--color-ground",
+  ];
+
+  it("lists every new token in DERIVED_TOKENS", () => {
+    for (const name of NEW_TOKENS) {
+      expect(Object.keys(DERIVED_TOKENS), name).toContain(name);
+    }
+  });
+
+  it("uses every new token somewhere outside the token files", () => {
+    const others = Object.entries(cssFiles)
+      .filter(([path]) => !isTokenFile(path))
+      .map(([, text]) => text)
+      .join("\n");
+    for (const name of NEW_TOKENS) {
+      expect(others, name).toContain(`var(${name})`);
+    }
+  });
+
+  it("paints the page sky from the sky tokens and ends it in the page colour", () => {
+    expect(globalCss).toMatch(/body\s*\{[^}]*var\(--color-sky-top\)[^}]*var\(--color-sky-horizon\)[^}]*var\(--color-bg\)/);
+  });
+
+  it("draws a ground strip at the foot of the page from the fence and ground tokens", () => {
+    expect(globalCss).toMatch(/body::after\s*\{[^}]*var\(--color-border-strong\)[^}]*var\(--color-ground\)/);
+    expect(globalCss).toMatch(/body::after\s*\{[^}]*content:\s*""/);
+  });
+
+  it("every colour token the touched CSS files use is defined in tokens.css", () => {
+    const touched = [
+      "src/styles/global.css",
+      "src/components/SceneHeader.css",
+      "src/components/GhostNode.css",
+      "src/components/ThreadLine.css",
+      "src/components/StepMarker.css",
+      "src/components/LineGutter.css",
+      "src/components/LanternBadge.css",
+      "src/components/RunHistory.css",
+      "src/stages/RehearsalStage.css",
+      "src/stages/DeadStepStage.css",
+    ];
+    for (const path of touched) {
+      const text = cssFiles[path];
+      expect(text, path).toBeDefined();
+      for (const m of stripCssComments(text ?? "").matchAll(/var\((--color-[a-z-]+)\)/g)) {
+        expect(tokensCss, `${path} uses ${m[1] ?? ""}`).toContain(`${m[1] ?? ""}:`);
+      }
+    }
+  });
+});

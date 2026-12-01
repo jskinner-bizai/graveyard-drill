@@ -35,9 +35,15 @@
 
   /* Derived tokens. Values are mirrored in DERIVED_TOKENS in tokens.ts. */
   --color-moon-fill: rgba(232, 201, 122, 0.18);
-  --color-fog-clear: rgba(10, 12, 15, 0);
-  --color-fog-mist: rgba(180, 200, 220, 0.04);
-  --color-fog-mist-faint: rgba(180, 200, 220, 0.03);
+  --color-moon-disc: rgba(232, 201, 122, 0.42);
+  --color-moon-halo-clear: rgba(232, 201, 122, 0);
+  --color-lantern-glow-strong: rgba(232, 201, 122, 0.4);
+  --color-fog-clear: rgba(180, 200, 220, 0);
+  --color-fog-mist: rgba(180, 200, 220, 0.14);
+  --color-fog-mist-faint: rgba(180, 200, 220, 0.08);
+  --color-sky-top: #070b14;
+  --color-sky-horizon: #10161f;
+  --color-ground: #0d1117;
   --color-observed-tint: #1d2833;
   --color-assumed-tint: #242432;
   --color-simulated-tint: #1f2a2a;

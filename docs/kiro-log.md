@@ -833,3 +833,69 @@ Web tests:
 **Not verified:** no check was run in this session. `npm install`, `npm run typecheck`, `npm test` and `npm run build` are to be run by the user.
 
 **Checks run after this session (by hand, 2026-12-01, 6:19 PM):** the session ran from 6:10 PM to 6:18 PM. npm install ok, typecheck clean, 63 engine tests passing, 302 web tests passing, build clean.
+
+---
+
+## 2026-12-01 (fifth session)
+
+**Surface:** Kiro CLI chat, model Auto. No shell access in this session; every change is a static file edit. Nothing below was run.
+
+**Prompt summary:** User gave the check results for commit 2491c66 (2026-12-01, 6:19 PM) and said that after opening the built app and walking the cache flush path to the dead step screen, the app works and the look does not yet earn the Costume Contest category. Asked for a visual pass, spec first, with no behaviour change: a fuller header scene, a night sky and ground strip on the page, a wider path column with a sagging thread and a snapped thread, ghosts for missing dependencies, a source passage that wraps at spaces, one left edge for the run history, a pulsing lantern glow, and a check of the completed run screen.
+
+**Check results received (2491c66):** `npm install` ok, `npm run typecheck` clean, 63 engine tests and 302 web tests passing, `npm run build` clean. The app was opened in a browser and walked to the dead step screen. This session has not been checked. The results of `npm run typecheck`, `npm test` and `npm run build` for the files below are to be added by the user.
+
+**Spec first**
+- `.kiro/specs/web-rehearsal/design.md`: Visual design: the derived token list has the new tokens and the raised fog values, and the contrast paragraph lists the new sky and fog rows. Scene: new "Page: sky and ground" section, "Header scene" rewritten (view box, structure back to front, clearance rule, sibling header placement, narrow layout), "Fog layer" rewritten (two bands, two keyframes), new "Path column" section, thread segments rewritten (sagging thread, snapped thread with a gap), Lantern glow and pulse. Component specifications: StepMarker size and label, ThreadLine, GhostNode, LanternBadge, LineGutter (left border, wrapping), new "RunHistory placement" and "Completed run" sections. The directory layout lists `sceneGeometry.ts`, `stonePath.ts` and the new test files.
+- `.kiro/specs/web-rehearsal/tasks.md`: added T-W20 with sub-steps, ticked after the code was written, Verify left unticked. Updated the wording of the T-W15 SceneHeader sub-step, which named the old moon fill.
+
+**What changed, file by file**
+
+Source, `apps/web/src`:
+- `styles/tokens.css`: added `--color-moon-disc`, `--color-moon-halo-clear`, `--color-lantern-glow-strong`, `--color-sky-top`, `--color-sky-horizon` and `--color-ground`. Raised `--color-fog-mist` to 0.14 and `--color-fog-mist-faint` to 0.08, and made `--color-fog-clear` the same hue at alpha 0 (the old 0.04 and 0.03 were not visible).
+- `styles/tokens.ts`: `DERIVED_TOKENS` lists the new tokens and the new fog values. `FOG_PEAK` is now `#272f3a`. Added contrast rows for text-primary, text-secondary and text-dim on the two sky colours, and loosened the two fog peak floors to 9.5 and 4.5 to match the brighter fog.
+- `styles/global.css`: the body paints the sky gradient and is a flex column. `body::after` draws the ground strip with the fence. `#root` grows. `main` has bottom padding. `.graveyard-layout` has a 136px path column and each path step is a centred column.
+- `components/stonePath.ts`: new. The one stone outline and its box.
+- `components/sceneGeometry.ts`: new. Stones, moon, tree limbs, clearance numbers, and the pure helpers for stone transforms, the cross path and the picket path.
+- `components/SceneHeader.tsx`: rewritten. Shared stone outline in `<defs>`, moon with a radial halo, five back stones, a bare tree, thirteen front stones (one leaning, one with a cross), ground, rails and pickets, two fog divs, and the sibling header. The SVG has no text.
+- `components/SceneHeader.css`: rewritten. 200px tall, 110px on narrow screens with the name above the scene. Colour from tokens by class. Two fog bands with `fog-drift-left` and `fog-drift-right`. The old `fog-drift` keyframe is gone.
+- `components/StepMarker.tsx`: uses `STONE_PATH`.
+- `components/StepMarker.css`: the stone SVG is `flex: none` at 48 by 64, the marker has `min-width: 48px` instead of `width: 48px`, and the label is `white-space: nowrap`.
+- `components/ThreadLine.tsx`: rewritten. One class per state on the wrapper, a 24 by 44 SVG, a sagging curve, and a snapped variant with two strands, three frays each and a gap. The title "Blocked transition" is kept. Exports the path constants and the state type.
+- `components/ThreadLine.css`: rewritten. Colour and dashes by state class. The snapped thread is in the unresolved colour.
+- `components/GhostNode.tsx`: rewritten. A 36 by 44 SVG ghost (head and wavy hem, two eyes) beside real text for the name and the kind, with the hidden prefix kept. Exports `GHOST_PATH`.
+- `components/GhostNode.css`: rewritten. The ghost outline in the ghost border colour over the ghost fill, name in mono, `ghost-drift` slowed to 5s. The dashed chip is gone.
+- `components/LineGutter.css`: wrap at spaces (`overflow-wrap: break-word`, no `break-all`), `min-width: 0` on the text, number line height inherited, every row reserves a 3px left border, the highlighted rows colour it with the unresolved token.
+- `components/LanternBadge.css`: the glow on `[data-lantern="true"]` pulses with `lantern-pulse`. The icon has a small drop shadow.
+- `components/RunHistory.css`: top margin removed.
+- `stages/RehearsalStage.tsx` and `stages/DeadStepStage.tsx`: `RunHistory` moved inside the result column. No other change.
+- `stages/RehearsalStage.css`: the completed outcome is larger, in the heading font, on the simulated tint with a 4px left border.
+- `stages/DeadStepStage.css`: wider gaps in the ghost list.
+
+Tests, `apps/web/tests`:
+- `SceneHeader.test.tsx`: rewritten. Sibling header, decorative SVG, shared stone outline, varied heights, one leaning and one cross, tree, moon halo tokens, ground and fence order, two fog bands and their opposite keyframes, 200px and 110px heights, and a clearance check from the geometry.
+- `StepMarker.test.tsx`: added tests for the 48 by 64 stone, the shared outline, the no-shrink and one-line label rules, and the 136px column.
+- `ThreadLine.test.tsx`: new.
+- `GhostNode.test.tsx`: new.
+- `LineGutter.test.tsx`: added wrapping, alignment and highlighted range tests.
+- `accessibility.test.tsx`: the reduced motion test now checks each keyframe by name (`ghost-drift`, `fog-drift-left`, `fog-drift-right`, `lantern-pulse`). New "T-W20" tests: decorative SVGs, pointer events on the fog and the ground strip, focus ring kept, the lantern glow on the data attribute alone.
+- `styleRules.test.ts`: new tests that the six new tokens are listed and used, that the body uses the sky tokens, that the ground strip uses the fence and ground tokens, and that every colour token used by the touched CSS files is defined.
+
+**Contrast rows worked out by hand, not run.** Tightest margins: text-secondary on the fog peak about 4.76 against a floor of 4.5, text-dim on sky-horizon about 4.58 against 4.4, text-primary on sky-horizon about 13.18 against 13.0, text-primary on sky-top about 14.28 against 14.0. If `contrast.test.ts` fails on one of these, adjust the floor or the hex in `tokens.ts` and `tokens.css` together.
+
+**Decided not to do**
+- Completed run: no change to the legend. It still shows the Unresolved swatch in red. It is a key to the trace labels, not a state, and it keeps its text. The rest of the screen has no red.
+- Narrow screens (below 900px): the path stays a vertical column above the result, as before. Not changed.
+- The StepMarker `current` state is still not used by any screen.
+- The sky gradient is not fixed to the viewport, so it scrolls away with the page. The page colour takes over below 900px.
+- The fog bands do not overlap each other, so the contrast row for the fog is one band at its peak.
+- The `<title>` plus `aria-hidden` plus `role="img"` combination on the snapped thread is kept as the spec asked, so assistive technology still skips the title.
+- The old headstone shapes section in `design.md` still shows the SVG attributes in its examples. The code uses classes. Not rewritten.
+
+**Not checked**
+- No browser view. The text widths behind the clearance rule (name about 210px, tagline about 290px) are estimates, not measurements. The ground strip, the sky gradient, the fog tiling and the lantern pulse have not been looked at.
+- Tests and CSS I did not open: `ImportStage`, `ReviewStage`, `ScenarioStage`, `TraceList`, `ReportPanel` CSS and tests, `App.test.tsx`, `CorrectReplay.test.tsx`, `smoke.test.ts`, `session.test.ts`. `RunHistory` moved in the DOM, so a test that depends on its position relative to the path would be affected. None of the ones I read does.
+- `vector-effect: non-scaling-stroke` is set on the shared outline and on the cross because it is not inherited through `use`.
+
+**Not verified:** no check was run in this session. `npm run typecheck`, `npm test` and `npm run build` are to be run by the user, and the built app looked at in a browser at 1538, 900 and 360 pixels wide.
+
+**Checks run after this session (by hand, 2026-12-01, 6:36 PM):** the session ran from 6:21 PM to 6:36 PM. npm install ok, typecheck clean, 63 engine tests passing, 365 web tests passing, build clean. Looked at in a browser afterwards: header scene, dead step screen with the snapped thread and the ghost node, run history.

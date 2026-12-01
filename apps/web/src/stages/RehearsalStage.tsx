@@ -168,10 +168,10 @@ export function RehearsalStage({ dispatch, state, onAnnounce }: RehearsalStagePr
           </div>
 
           <ReportPanel entry={entry} onAnnounce={onAnnounce} />
+
+          <RunHistory state={state} dispatch={dispatch} />
         </div>
       </div>
-
-      <RunHistory state={state} dispatch={dispatch} />
     </div>
   );
 }

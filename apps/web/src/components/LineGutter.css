@@ -17,8 +17,11 @@
 .line-gutter__row {
   display: flex;
   align-items: flex-start;
+  /* Every row reserves the border width so highlighted and plain rows line up. */
+  border-left: 3px solid transparent;
 }
 
+/* The number shares the row's line height, so it sits on the first row of a wrapped line. */
 .line-gutter__number {
   width: 48px;
   min-width: 48px;
@@ -27,17 +30,23 @@
   text-align: right;
   padding-right: var(--space-3);
   flex-shrink: 0;
+  line-height: inherit;
 }
 
+/* Wrap at spaces. A single word wider than the row is the only thing that breaks mid-word. */
 .line-gutter__content {
   flex: 1;
+  min-width: 0;
   white-space: pre-wrap;
-  word-break: break-all;
+  overflow-wrap: break-word;
+  word-break: normal;
   color: var(--color-text-primary);
 }
 
+/* The highlighted passage: a tint and a left border in the unresolved colour. */
 .line-gutter__row--highlighted {
   background: var(--color-unresolved-highlight);
+  border-left-color: var(--color-unresolved);
 }
 
 .line-gutter__row--highlighted .line-gutter__number {

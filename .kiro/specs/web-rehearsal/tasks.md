@@ -515,8 +515,8 @@ LanternBadge, Legend, LineGutter, TraceList, ReportPanel, SceneHeader)
 **Goal:** implement each visual component with its full state set.
 
 - [x] Create `apps/web/src/components/SceneHeader.tsx` with the inline SVG scene:
-  moon (fill `--color-moon-fill`), fence silhouette, headstone silhouettes, and the
-  fog layer. The SVG is `aria-hidden="true"` and `focusable="false"` and carries no
+  moon (disc `--color-moon-disc` over a halo from `--color-moon-fill`), fence, headstone
+  silhouettes, tree and the fog bands (T-W20 has the current scene). The SVG is `aria-hidden="true"` and `focusable="false"` and carries no
   text. The product name (`<h1>`) and tagline are in a sibling `<header>` element
   placed over the scene. Fog layer animation respects `prefers-reduced-motion`.
   Covered by `SceneHeader.test.tsx`.
@@ -712,6 +712,59 @@ place (the engine).
 - [x] `apps/web/tests/extractor.test.ts`: the describe title no longer uses a double
   hyphen as a dash.
 - [ ] Verify: `npm run typecheck`, `npm test` and `npm run build` pass at the root.
+
+---
+
+## T-W20 Visual pass: the look earns the category
+
+**Refs:** design Visual design, Scene and Component specifications; product.md
+Costume Contest
+**Goal:** the interface looks like one haunted graveyard and every visual still carries
+state in text. No behaviour change: the reducer, selectors, extractor, existing copy
+wording and `packages/engine` are not touched. No images, fonts or libraries.
+
+- [x] Spec first: amend the Visual design (derived tokens, contrast rows), Scene (page
+  sky and ground, header scene, fog, path column, thread, lantern) and Component
+  specifications (StepMarker, ThreadLine, GhostNode, LanternBadge, LineGutter,
+  RunHistory placement, completed run) sections of `design.md`.
+- [x] `tokens.css` and `tokens.ts`: add `--color-moon-disc`, `--color-moon-halo-clear`,
+  `--color-lantern-glow-strong`, `--color-sky-top`, `--color-sky-horizon` and
+  `--color-ground`; raise the three fog tokens so the fog can be seen; add contrast rows
+  for text on the sky colours and the new fog peak. `DERIVED_TOKENS` lists all of them.
+- [x] Create `components/stonePath.ts` (the one stone outline) and use it in
+  `StepMarker.tsx`. Create `components/sceneGeometry.ts` (stones, moon, tree, picket
+  path, clearance numbers).
+- [x] `SceneHeader.tsx` and `SceneHeader.css`: a 200px scene (110px on narrow screens)
+  with stones drawn from the shared outline at varied heights, one leaning, one with a
+  cross, a bare tree, a moon with a halo from tokens, a ground line with the fence in
+  front, the name and tagline in the sibling header where no silhouette stands behind
+  them, and two fog bands drifting in opposite directions. The SVG stays decorative with
+  no text.
+- [x] Page: `global.css` paints the sky gradient behind the page and draws the ground
+  strip with the fence line at the foot of the page (`body::after`).
+- [x] Path column: `.graveyard-layout` has a 136px path column, `StepMarker` keeps its
+  48 by 64 stone and puts its label on one line. `ThreadLine` draws a sagging thread and
+  a snapped thread with two frayed ends and a gap in the unresolved colour, with its
+  title kept.
+- [x] `GhostNode`: a small SVG ghost outline in the ghost border colour over the ghost
+  fill, the name in mono as real text with the kind beside it, a slow drift, and the
+  hidden "Missing dependency:" prefix kept.
+- [x] `LineGutter.css`: wrap at spaces, numbers aligned with the first row of a wrapped
+  line, and a left border in the unresolved colour on the highlighted range.
+- [x] `RehearsalStage.tsx` and `DeadStepStage.tsx`: `RunHistory` moves into the result
+  column so it shares the result's left edge.
+- [x] `LanternBadge.css`: a soft glow on the one `data-lantern` element, pulsing slowly.
+- [x] Completed run: the outcome message is the largest text on the screen, in the
+  simulated colour on its tint, and nothing on the path is red.
+- [x] Every new animation (`fog-drift-left`, `fog-drift-right`, `ghost-drift`,
+  `lantern-pulse`) is switched off by the reduced motion rule, and
+  `accessibility.test.tsx` checks each keyframe by name.
+- [x] Tests: `SceneHeader.test.tsx`, `StepMarker.test.tsx`, `ThreadLine.test.tsx`,
+  `GhostNode.test.tsx`, `LineGutter.test.tsx`, `accessibility.test.tsx` and
+  `styleRules.test.ts` are new or updated.
+- [x] Add an entry to `docs/kiro-log.md` for this session.
+- [ ] Verify: `npm run typecheck`, `npm test` and `npm run build` pass at the root, and
+  the built app looks right at 1538 px, 900 px and 360 px wide.
 
 ---
 

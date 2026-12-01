@@ -1,129 +1,59 @@
 import "./ThreadLine.css";
 import { BLOCKED_TRANSITION_TITLE } from "../copy.js";
 
-type ThreadLineState = "pending" | "satisfied" | "broken" | "dashed-dim";
+export type ThreadLineState = "pending" | "satisfied" | "broken" | "dashed-dim";
 
 interface ThreadLineProps {
   state: ThreadLineState;
 }
 
-export function ThreadLine({ state }: ThreadLineProps): JSX.Element {
-  if (state === "satisfied") {
-    return (
-      <div className="thread-line">
-        <svg
-          className="thread-line__svg"
-          width="4"
-          height="32"
-          viewBox="0 0 4 32"
-          aria-hidden="true"
-          focusable="false"
-        >
-          <line
-            x1="2"
-            y1="0"
-            x2="2"
-            y2="32"
-            stroke="var(--color-thread-active)"
-            strokeWidth="2"
-          />
-        </svg>
-      </div>
-    );
-  }
+// A thread hangs between two stones, so it sags a little to one side. All of it is
+// drawn in a 24 by 44 view box, centred on x 12.
+export const THREAD_PATH = "M12,0 Q16,22 12,44";
 
+// A snapped thread: an upper strand and a lower strand, each ending in three frayed
+// strands, with a clear gap between the two sets of frays.
+export const SNAPPED_UPPER = "M12,0 Q14,6 12,12";
+export const SNAPPED_UPPER_FRAYS = "M12,12 L8,18 M12,12 L12,19 M12,12 L16,17";
+export const SNAPPED_LOWER = "M12,44 Q10,38 12,32";
+export const SNAPPED_LOWER_FRAYS = "M12,32 L8,26 M12,32 L12,25 M12,32 L16,27";
+
+// The state is carried by the wrapper class, which ThreadLine.css turns into colour
+// and dashes. The broken thread also carries a title for assistive technology.
+export function ThreadLine({ state }: ThreadLineProps): JSX.Element {
   if (state === "broken") {
     return (
-      <div className="thread-line">
+      <div className="thread-line thread-line--broken">
         <svg
           className="thread-line__svg"
-          width="16"
-          height="32"
-          viewBox="0 0 16 32"
+          width="24"
+          height="44"
+          viewBox="0 0 24 44"
           aria-hidden="true"
           focusable="false"
           role="img"
         >
           <title>{BLOCKED_TRANSITION_TITLE}</title>
-          {/* Upper segment */}
-          <path
-            d="M8,0 L8,11"
-            stroke="var(--color-unresolved)"
-            strokeWidth="2"
-            fill="none"
-          />
-          {/* Frayed forks at bottom of upper */}
-          <path
-            d="M8,11 L4,16 M8,11 L12,16"
-            stroke="var(--color-unresolved)"
-            strokeWidth="1.5"
-            fill="none"
-          />
-          {/* Lower segment */}
-          <path
-            d="M8,21 L8,32"
-            stroke="var(--color-unresolved)"
-            strokeWidth="2"
-            fill="none"
-          />
-          {/* Frayed forks at top of lower */}
-          <path
-            d="M8,21 L4,16 M8,21 L12,16"
-            stroke="var(--color-unresolved)"
-            strokeWidth="1.5"
-            fill="none"
-          />
+          <path className="thread-line__strand" d={SNAPPED_UPPER} />
+          <path className="thread-line__fray" d={SNAPPED_UPPER_FRAYS} />
+          <path className="thread-line__strand" d={SNAPPED_LOWER} />
+          <path className="thread-line__fray" d={SNAPPED_LOWER_FRAYS} />
         </svg>
       </div>
     );
   }
 
-  if (state === "dashed-dim") {
-    return (
-      <div className="thread-line">
-        <svg
-          className="thread-line__svg"
-          width="4"
-          height="32"
-          viewBox="0 0 4 32"
-          aria-hidden="true"
-          focusable="false"
-        >
-          <line
-            x1="2"
-            y1="0"
-            x2="2"
-            y2="32"
-            stroke="var(--color-border)"
-            strokeWidth="2"
-            strokeDasharray="4 4"
-            opacity="0.4"
-          />
-        </svg>
-      </div>
-    );
-  }
-
-  // pending
   return (
-    <div className="thread-line">
+    <div className={`thread-line thread-line--${state}`}>
       <svg
         className="thread-line__svg"
-        width="4"
-        height="32"
-        viewBox="0 0 4 32"
+        width="24"
+        height="44"
+        viewBox="0 0 24 44"
         aria-hidden="true"
         focusable="false"
       >
-        <line
-          x1="2"
-          y1="0"
-          x2="2"
-          y2="32"
-          stroke="var(--color-border)"
-          strokeWidth="2"
-          strokeDasharray="4 4"
-        />
+        <path className="thread-line__strand" d={THREAD_PATH} />
       </svg>
     </div>
   );

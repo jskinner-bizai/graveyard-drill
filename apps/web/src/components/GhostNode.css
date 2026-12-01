@@ -1,15 +1,13 @@
-/* GhostNode.css: missing dependency ghost visual. */
+/* GhostNode.css: a missing dependency drawn as a small ghost. */
 
 .ghost-node {
-  background: var(--color-ghost-fill);
-  border: 1px dashed var(--color-ghost-border);
-  border-radius: 6px;
-  padding: var(--space-3);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
   color: var(--color-ghost-text);
   font-family: var(--font-mono);
   font-size: var(--text-sm);
-  animation: ghost-drift 3s ease-in-out infinite alternate;
-  display: inline-block;
+  animation: ghost-drift 5s ease-in-out infinite alternate;
 }
 
 @keyframes ghost-drift {
@@ -17,8 +15,35 @@
     transform: translateY(0);
   }
   to {
-    transform: translateY(4px);
+    transform: translateY(-5px);
   }
+}
+
+.ghost-node__shape {
+  display: block;
+  flex: none;
+  overflow: visible;
+}
+
+.ghost-node__body {
+  fill: var(--color-ghost-fill);
+  stroke: var(--color-ghost-border);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.ghost-node__eye {
+  fill: var(--color-ghost-border);
+}
+
+/* The name and kind are plain text on the page, not part of the drawing. */
+.ghost-node__label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .ghost-node__name {
@@ -27,5 +52,4 @@
 
 .ghost-node__kind {
   color: var(--color-text-secondary);
-  margin-left: var(--space-2);
 }

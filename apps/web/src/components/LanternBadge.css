@@ -1,7 +1,19 @@
-/* LanternBadge.css: lantern glow applied to the element carrying data-lantern. */
+/* LanternBadge.css: the lantern glow on the one element carrying data-lantern.
+   The glow pulses slowly so the eye finds the next action first. Only one element in
+   the page carries the attribute at any time. */
 
 [data-lantern="true"] {
-  box-shadow: 0 0 8px var(--color-lantern-glow);
+  box-shadow: 0 0 6px 0 var(--color-lantern-glow);
+  animation: lantern-pulse 4s ease-in-out infinite alternate;
+}
+
+@keyframes lantern-pulse {
+  from {
+    box-shadow: 0 0 6px 0 var(--color-lantern-glow);
+  }
+  to {
+    box-shadow: 0 0 18px 3px var(--color-lantern-glow-strong);
+  }
 }
 
 .lantern-badge {
@@ -12,4 +24,5 @@
 
 .lantern-badge__icon {
   flex-shrink: 0;
+  filter: drop-shadow(0 0 3px var(--color-lantern-glow-strong));
 }

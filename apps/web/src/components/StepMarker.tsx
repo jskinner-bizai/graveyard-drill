@@ -1,4 +1,5 @@
 import "./StepMarker.css";
+import { STONE_PATH } from "./stonePath.js";
 import {
   NOT_REACHED,
   BLOCKED_HERE,
@@ -58,7 +59,7 @@ export function StepMarker({ index, title, state }: StepMarkerProps): JSX.Elemen
         aria-hidden="true"
         focusable="false"
       >
-        <path className="step-marker__stone" d="M6,64 V24 Q6,6 24,6 Q42,6 42,24 V64 Z" />
+        <path className="step-marker__stone" d={STONE_PATH} />
         {state === "blocked" && (
           <path className="step-marker__crack" d="M24,10 L20,28 L26,28 L18,52" />
         )}

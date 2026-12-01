@@ -188,10 +188,10 @@ export function DeadStepStage({ dispatch, state, onAnnounce }: DeadStepStageProp
           </div>
 
           <ReportPanel entry={entry} onAnnounce={onAnnounce} />
+
+          <RunHistory state={state} dispatch={dispatch} />
         </div>
       </div>
-
-      <RunHistory state={state} dispatch={dispatch} />
     </div>
   );
 }

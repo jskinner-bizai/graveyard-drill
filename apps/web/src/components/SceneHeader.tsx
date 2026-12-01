@@ -1,62 +1,97 @@
 import "./SceneHeader.css";
 import { SCENE_PRODUCT_NAME, SCENE_TAGLINE } from "../copy.js";
+import { STONE_PATH } from "./stonePath.js";
+import {
+  GROUND_Y,
+  MOON,
+  SCENE_HEIGHT,
+  SCENE_WIDTH,
+  STONES,
+  TREE,
+  crossPath,
+  picketsPath,
+  stoneTransform,
+} from "./sceneGeometry.js";
 
 // The scene is a decorative SVG. The product name and tagline live in a sibling
-// header element, not in the SVG, so they scale with the type tokens and stay
-// readable to assistive technology.
+// header element, not in the SVG, so they keep the type tokens and stay readable to
+// assistive technology. Every colour is set by SceneHeader.css from the tokens.
+// The fog is two plain divs over the SVG, drifting in opposite directions.
 export function SceneHeader(): JSX.Element {
   return (
     <div className="scene-header">
       <svg
         className="scene-header__svg"
-        viewBox="0 0 860 160"
-        preserveAspectRatio="xMidYMid slice"
+        viewBox={`0 0 ${String(SCENE_WIDTH)} ${String(SCENE_HEIGHT)}`}
+        preserveAspectRatio="xMaxYMax slice"
         aria-hidden="true"
         focusable="false"
       >
-        {/* Background */}
-        <rect width="860" height="160" fill="var(--color-bg)" />
+        <defs>
+          <path id="scene-stone" className="scene-header__stone-outline" d={STONE_PATH} />
+          <radialGradient id="scene-moon-halo">
+            <stop className="scene-header__halo-inner" offset="0" />
+            <stop className="scene-header__halo-outer" offset="1" />
+          </radialGradient>
+        </defs>
 
-        {/* Moon */}
+        {/* Moon with a soft halo */}
         <circle
-          cx="790"
-          cy="38"
-          r="28"
-          fill="var(--color-moon-fill)"
-          stroke="var(--color-lantern)"
-          strokeOpacity="0.5"
-          strokeWidth="1.5"
+          className="scene-header__halo"
+          cx={MOON.cx}
+          cy={MOON.cy}
+          r={MOON.haloR}
+          fill="url(#scene-moon-halo)"
         />
+        <circle className="scene-header__moon" cx={MOON.cx} cy={MOON.cy} r={MOON.r} />
 
-        {/* Headstone silhouettes (decorative shapes) */}
-        <rect x="60" y="90" width="24" height="48" rx="4" ry="4" fill="var(--color-headstone)" />
-        <rect x="100" y="80" width="28" height="56" rx="4" ry="4" fill="var(--color-headstone)" />
-        <rect x="145" y="95" width="20" height="40" rx="4" ry="4" fill="var(--color-headstone)" />
-        <rect x="680" y="85" width="26" height="52" rx="4" ry="4" fill="var(--color-headstone)" />
-        <rect x="720" y="78" width="30" height="58" rx="4" ry="4" fill="var(--color-headstone)" />
-        <rect x="760" y="92" width="22" height="44" rx="4" ry="4" fill="var(--color-headstone)" />
-
-        {/* Fence silhouette */}
-        <polyline
-          points="0,135 860,135"
-          stroke="var(--color-border-strong)"
-          strokeWidth="2"
-          fill="none"
-        />
-        {Array.from({ length: 54 }, (_, i) => (
-          <line
-            key={i}
-            x1={i * 16 + 4}
-            y1="120"
-            x2={i * 16 + 4}
-            y2="136"
-            stroke="var(--color-border-strong)"
-            strokeWidth="2"
+        {/* Faint back row of stones */}
+        {STONES.filter((s) => s.back === true).map((s) => (
+          <use
+            key={`back-${String(s.x)}`}
+            className="scene-header__stone scene-header__stone--back"
+            href="#scene-stone"
+            transform={stoneTransform(s)}
           />
         ))}
+
+        {/* Bare tree */}
+        <g className="scene-header__tree">
+          {TREE.map((limb) => (
+            <path key={limb.d} d={limb.d} strokeWidth={limb.width} />
+          ))}
+        </g>
+
+        {/* Front row of stones, one leaning, one with a cross */}
+        {STONES.filter((s) => s.back !== true).map((s) => (
+          <g key={`front-${String(s.x)}`}>
+            <use
+              className="scene-header__stone"
+              href="#scene-stone"
+              transform={stoneTransform(s)}
+            />
+            {s.cross === true && <path className="scene-header__cross" d={crossPath(s)} />}
+          </g>
+        ))}
+
+        {/* Ground, then the fence in front of it */}
+        <rect
+          className="scene-header__ground"
+          x="0"
+          y={GROUND_Y}
+          width={SCENE_WIDTH}
+          height={SCENE_HEIGHT - GROUND_Y}
+        />
+        <path className="scene-header__ground-line" d={`M0,${String(GROUND_Y)} H${String(SCENE_WIDTH)}`} />
+        <path
+          className="scene-header__rail"
+          d={`M0,158 H${String(SCENE_WIDTH)} M0,168 H${String(SCENE_WIDTH)}`}
+        />
+        <path className="scene-header__pickets" d={picketsPath()} />
       </svg>
 
-      <div className="scene-header__fog" aria-hidden="true" />
+      <div className="scene-header__fog scene-header__fog--low" aria-hidden="true" />
+      <div className="scene-header__fog scene-header__fog--high" aria-hidden="true" />
 
       <header className="scene-header__title-block">
         <h1 className="scene-header__title">{SCENE_PRODUCT_NAME}</h1>

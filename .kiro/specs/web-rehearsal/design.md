@@ -45,6 +45,8 @@ apps/web/
       ReportPanel.tsx       export + copy controls
       RunHistory.tsx        run list used by both result screens
       SceneHeader.tsx       inline SVG graveyard header scene
+      sceneGeometry.ts      numbers behind the header scene: stones, moon, tree, fence
+      stonePath.ts          the one arched stone outline, shared by StepMarker and the scene
     styles/
       tokens.css            CSS custom properties: palette, type scale, spacing
       tokens.ts             TypeScript table of palette pairs; source of truth for contrast tests
@@ -69,8 +71,11 @@ apps/web/
                             revisions, run 1 unchanged
     correctedRunbook.ts     the corrected cache flush text as one exported constant
     TraceList.test.tsx      every entry shows its own badge, title and dependency
-    StepMarker.test.tsx     one class and one aria-label per state, hover and glow rules
-    SceneHeader.test.tsx    sibling header with name and tagline, decorative SVG, moon token
+    StepMarker.test.tsx     one class and one aria-label per state, hover and glow rules, size, one line label
+    ThreadLine.test.tsx     one class per state, sagging thread, snapped thread with a gap and its title
+    GhostNode.test.tsx      SVG ghost, real text for name and kind, hidden prefix, contrast rows
+    LineGutter.test.tsx     line numbers, highlighted range, wrapping at spaces, left border
+    SceneHeader.test.tsx    sibling header, decorative SVG, shared stones, tree, moon halo, fog, clearance
     ReportPanel.test.tsx    two buttons, no empty status element, status after Copy
     accessibility.test.tsx  skip link, focus on stage change, native controls, no dialogs,
                             live region, lantern label, text for state, reduced motion
@@ -401,10 +406,16 @@ These are defined in `tokens.css` and mirrored in `DERIVED_TOKENS` in `tokens.ts
 `tokens.ts`; that test checks it too, over every `.css`, `.ts` and `.tsx` file.
 
 ```
---color-moon-fill            rgba(232, 201, 122, 0.18)  Moon disc in the header scene (no text on it)
---color-fog-clear            rgba(10, 12, 15, 0)        Fog gradient stops
---color-fog-mist             rgba(180, 200, 220, 0.04)
---color-fog-mist-faint       rgba(180, 200, 220, 0.03)
+--color-moon-fill            rgba(232, 201, 122, 0.18)  Moon halo, inner stop (no text on it)
+--color-moon-disc            rgba(232, 201, 122, 0.42)  Moon disc (no text on it)
+--color-moon-halo-clear      rgba(232, 201, 122, 0)     Moon halo, outer stop
+--color-lantern-glow-strong  rgba(232, 201, 122, 0.4)   Peak of the lantern pulse (a shadow, no text on it)
+--color-fog-clear            rgba(180, 200, 220, 0)     Fog gradient stops
+--color-fog-mist             rgba(180, 200, 220, 0.14)  Centre of a fog band
+--color-fog-mist-faint       rgba(180, 200, 220, 0.08)  Centre of the fainter blob in a band
+--color-sky-top              #070b14    Top of the page sky gradient
+--color-sky-horizon          #10161f    Lowest sky colour, about 240px down the page
+--color-ground               #0d1117    Ground in the header scene and the page foot (no text on it)
 --color-observed-tint        #1d2833    Trace badge background (observed at 12% over surface)
 --color-assumed-tint         #242432    (assumed at 12% over surface)
 --color-simulated-tint       #1f2a2a    (simulated at 12% over surface)
@@ -413,9 +424,14 @@ These are defined in `tokens.css` and mirrored in `DERIVED_TOKENS` in `tokens.ts
 ```
 
 The unresolved badge tint uses 6% instead of 12% because the label colour on a 12%
-tint drops to about 4.4:1. The tints that sit behind text, and the fog at its
-brightest point behind the scene title, have rows in `PALETTE_PAIRS`. The moon has
-no text on it, so it has none.
+tint drops to about 4.4:1. The tints that sit behind text, the sky colours, and the fog
+at its brightest point have rows in `PALETTE_PAIRS`: text-primary, text-secondary and
+text-dim on `--color-sky-top` and `--color-sky-horizon` (page text sits on the sky
+gradient), and text-primary and text-secondary on the fog peak (`#272f3a`, the fog mist
+at 14% over the horizon colour). The fog bands sit low in the scene and the name sits
+above them, so the row is a floor, not a measured overlap. The moon, the lantern glow
+and the ground have no text on them, so they have no row. The fog bands never overlap
+each other, so the peak is a single band.
 
 #### Contrast ratios (WCAG formula, all values verified)
 
@@ -533,30 +549,78 @@ The main content column uses CSS grid or flex. No tables are used for layout.
 The page has a sense of place. The scene is not purely decorative; it frames the
 product identity and the graveyard metaphor without hiding any functional state.
 
+### Page: sky and ground
+
+The page is part of the scene, so the content reads as standing in it.
+
+- Sky: `body` paints a vertical gradient from `--color-sky-top` at 0 through
+  `--color-sky-horizon` at 240px to `--color-bg` at 900px, over a `--color-bg` base. It
+  does not repeat. Page text sits on this gradient, so its rows in `PALETTE_PAIRS` are
+  the contrast proof.
+- Layout: `body` is a flex column with a minimum height of the viewport. `#root` grows
+  (`flex: 1 0 auto`) so the ground strip is always at the foot of the page, never
+  floating mid-screen on a short page.
+- Ground strip: `body::after`, 88px tall, empty, decorative, no pointer events. It
+  repeats the header fence: two rails (2px, `--color-border-strong`), a row of pickets
+  4px wide every 14px in front of the ground line, a ground line in `--color-border`,
+  and `--color-ground` below it. It spans the full viewport width, so it carries the
+  fence line past the edges of the 860px content column.
+- `main` keeps `--space-12` of padding at the bottom so the last control never touches
+  the strip.
+
 ### Header scene (`SceneHeader.tsx`)
 
 An inline SVG block at the top of the page, `aria-hidden="true"`. All content inside
 is decorative and must not carry any functional state.
 
-Dimensions: full page width, 160px tall at desktop, 100px tall at mobile.
+Dimensions: the width of the content column, 200px tall from 640px up, and 110px tall
+below 640px. The view box is 800 by 200 with `preserveAspectRatio="xMaxYMax slice"`, so
+a narrow screen keeps the right side (moon and tree) and crops the left. The SVG has no
+background of its own: the page sky shows through, so the scene has no seam.
 
-Structure:
-1. A `<rect>` background in `--color-bg`.
-2. A low moon: `<circle>` near top-right, radius 28px, fill `--color-moon-fill`,
-   stroke `--color-lantern` at opacity 0.5.
-3. A fence silhouette: a horizontal `<polyline>` of vertical pickets drawn with
-   `--color-border-strong` near the bottom of the SVG.
-4. Headstone silhouettes: five to eight `<rect>` or `<path>` elements of varying
-   heights behind the fence, fill `--color-headstone`, slightly randomised widths
-   (20-32px) and heights (32-56px). These are static decorative shapes.
+All geometry (stone positions and sizes, the moon, the tree limbs, the picket path) is
+in `components/sceneGeometry.ts`, and the shared stone outline is in
+`components/stonePath.ts`. Colours are set by `SceneHeader.css` classes from tokens, not
+by attributes. Structure, back to front:
 
-The SVG carries no text. It is `focusable="false"` and `aria-hidden="true"`.
+1. A `<defs>` block with the shared stone `<path id="scene-stone">`, which is the same
+   outline `StepMarker` draws (`STONE_PATH`), and a `<radialGradient>` for the moon halo
+   from `--color-moon-fill` to `--color-moon-halo-clear`.
+2. The moon: a halo circle (radius 56, filled with the gradient) under a disc (radius
+   22, fill `--color-moon-disc`, stroke `--color-lantern` at opacity 0.5). It sits at
+   x 640, y 56, so the halo starts at x 584.
+3. A faint back row of five stones (opacity 0.55).
+4. A bare tree on the right: eight limbs as stroked paths, one trunk and seven branches,
+   stroke `--color-headstone`, round caps, every coordinate at x 702 or more.
+5. A front row of thirteen stones, each a `<use>` of the shared outline with a
+   transform that scales it to its own width (22 to 32) and height (34 to 70), so the
+   heights vary. Fill `--color-headstone`, stroke `--color-headstone-top`, a
+   non-scaling 1.5px stroke, as on `StepMarker`. One stone leans 7 degrees about the
+   middle of its base. One stone has a small cross on top (a 20px high path in the same
+   colours).
+6. The ground: a `--color-ground` rectangle from y 176 to the bottom, with a
+   `--color-border` ground line at y 176.
+7. The fence in front of the ground line: two rails at y 158 and y 168 in
+   `--color-border-strong`, and pointed pickets 4px wide every 14px, drawn last.
 
-The product name and tagline are a sibling `<header>` element placed over the scene
-with CSS. The name is an `<h1>` in `--font-heading` at `--text-2xl`,
-`--color-text-primary`. The tagline is a `<p>` in `--font-ui` at `--text-sm`,
-`--color-text-secondary`, directly below it. The header sits at 48px from the left
-on desktop and `--space-4` on mobile.
+Clearance rule, checked by `SceneHeader.test.tsx` from the geometry: no stone or cross
+rises above y 88 (the name and tagline occupy about y 24 to 77), and the moon halo and
+every tree limb stay at x 570 or more (at 640px wide the tagline ends near x 562).
+Nothing dark ever sits behind the text.
+
+The SVG carries no text and no `<title>`. It is `focusable="false"` and
+`aria-hidden="true"`.
+
+The product name and tagline are a sibling `<header>` element of the SVG. The name is
+an `<h1>` in `--font-heading` at `--text-2xl`, `--color-text-primary`. The tagline is a
+`<p>` in `--font-ui` at `--text-sm`, `--color-text-secondary`, directly below it.
+
+- From 640px up, the header is placed over the top left of the scene: 48px from the left
+  and `--space-6` from the top, where the clearance rule above keeps every silhouette
+  out from behind it.
+- Below 640px, the scene becomes a column. The header sits above the SVG in normal flow
+  (padding `--space-4` above, `--space-2` below), so the text never overlaps the
+  silhouettes on a narrow screen.
 
 Why the text is not in the SVG: the SVG is scaled to fit the page, so text inside it
 shrinks with the scene and falls below the 13px floor on narrow screens. Text in the
@@ -564,30 +628,38 @@ header element uses the type tokens and stays at a fixed size.
 
 ### Fog layer
 
-A `<div class="fog-layer">` placed over the header scene with CSS:
+Two bands of fog sit over the lower part of the header scene, under the name and
+tagline. They are plain `<div>` elements, `aria-hidden="true"`, `pointer-events: none`,
+and each is the scene width times two.
+
+- Each band paints two soft radial blobs (`--color-fog-mist` and
+  `--color-fog-mist-faint`, fading to `--color-fog-clear`) on a tile that is half the
+  band wide, repeated across. Each blob fits inside its tile, so the tiles meet without
+  a seam. The mist alpha is 0.14 at the centre, which is visible on the sky, where the
+  old 0.04 was not.
+- `.scene-header__fog--low`: bottom 0, 76px tall, `animation: fog-drift-left 70s linear
+  infinite`.
+- `.scene-header__fog--high`: bottom 68px, 60px tall, `animation: fog-drift-right 95s
+  linear infinite`. The two bands do not overlap, so the brightest fog is one band.
+- Below 640px the bands are 44px and 36px tall, so they stay inside the shorter SVG.
 
 ```css
-.fog-layer {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    to right,
-    var(--color-fog-clear) 0%,
-    var(--color-fog-mist) 40%,
-    var(--color-fog-clear) 70%,
-    var(--color-fog-mist-faint) 100%
-  );
-  animation: fog-drift 18s linear infinite;
-  pointer-events: none;
+@keyframes fog-drift-left {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-50%); }
 }
 
-@keyframes fog-drift {
-  from { background-position: 0% 0%; }
-  to   { background-position: 100% 0%; }
+@keyframes fog-drift-right {
+  from { transform: translateX(-50%); }
+  to   { transform: translateX(0); }
 }
 ```
 
-Under `prefers-reduced-motion: reduce`: `animation: none` on `.fog-layer`.
+Moving a band by 50% of its own width is exactly one tile, so each loop is seamless and
+the two bands move in opposite directions.
+
+Under `prefers-reduced-motion: reduce` the global rule sets `animation: none` on every
+element, so both bands stand still at their start position and stay visible.
 
 ### Rehearsal path (vertical graveyard layout)
 
@@ -595,6 +667,16 @@ When the app is in the `rehearsal` or `dead-step` stage, the trace is shown as a
 vertical path through the graveyard. One headstone per step, the thread running between
 them, lit up to the last step that passed, broken and frayed at the dead step, dashed
 and dim after it.
+
+#### Path column
+
+The result screens use a two column grid, `.graveyard-layout`: a 136px path column and
+a flexible result column, with a `--space-6` gap, from 900px up. Below 900px it is one
+column. 136px holds the stone at its designed 48 by 64 size with "Blocked here." (about
+90px of 13px text) on one line below it. The stone SVG is `flex: none` at 48 by 64 and
+never shrinks. The marker is centred in the column and may grow to fit its label, and
+the label is `white-space: nowrap`. Each step (stone plus the thread below it) is a
+centred column, so the thread sits under the middle of the stone.
 
 #### Headstone shapes (SVG)
 
@@ -646,18 +728,23 @@ rendered as a `GhostNode` floating beside the dead-step headstone.
 
 #### Thread segments (SVG)
 
-Thread lines connect adjacent headstones. Each segment is an SVG `<line>` or `<path>`
-element, approximately 4px wide, drawn vertically between the base of one headstone
-and the top of the next. All thread SVGs are `aria-hidden="true"`.
+Thread lines connect adjacent headstones. Each thread is one SVG, 24 by 44, centred
+under the stone above it, with `aria-hidden="true"`. The state is a class on the
+wrapper (`thread-line--pending`, `--satisfied`, `--broken`, `--dashed-dim`), and
+`ThreadLine.css` turns it into colour and dashes. A thread hangs, so it is drawn as a
+slightly sagging curve (`M12,0 Q16,22 12,44`, a 4 unit bow), not a straight line. Stroke
+width 2, round caps.
 
 States:
 - Pending: stroke `--color-border`, stroke-dasharray `4 4`.
 - Satisfied: stroke `--color-thread-active`, solid. `--color-thread` must not be
   used directly on raised or headstone surfaces (see contrast note above).
-- Broken (blocked transition): two shorter `<path>` segments with a jagged gap at the
-  midpoint. Each segment ends in a small frayed fork drawn as two diverging short
-  lines. Stroke `--color-unresolved`. A visually hidden `<title>` reads "Blocked
-  transition".
+- Broken (blocked transition): a thread that has visibly snapped. An upper strand runs
+  from the top to y 12 and a lower strand from the bottom to y 32. Each ends in three
+  frayed strands (1.5 wide) that fan out by up to 4 units, the upper ones ending at
+  y 19 at the lowest and the lower ones at y 25 at the highest, so a gap of at least 6
+  units stays open between the two frayed ends. Stroke `--color-unresolved` for all of
+  it. The SVG keeps a `<title>` that reads "Blocked transition".
 - Dashed / dim (after the blocked step): stroke `--color-border`, stroke-dasharray
   `4 4`, opacity 0.4.
 
@@ -674,9 +761,24 @@ Dimensions: 14px wide, 18px tall. Structure:
 - A light glow: `<circle cx="7" cy="10" r="2.5" fill="var(--color-lantern)"
   opacity="0.6"/>`.
 
-The lantern badge button also carries `data-lantern="true"` and a CSS rule
-`box-shadow: 0 0 8px var(--color-lantern-glow)`. The accessible label is
-"Next action" (not "Next step", to avoid confusion with runbook steps).
+The lantern badge button also carries `data-lantern="true"`. A CSS rule on
+`[data-lantern="true"]` gives that one element a soft lantern glow that pulses slowly:
+`box-shadow: 0 0 6px 0 var(--color-lantern-glow)` at rest, and an `animation:
+lantern-pulse 4s ease-in-out infinite alternate` that grows it to `0 0 18px 3px
+var(--color-lantern-glow-strong)`. The glow is a box shadow, so it never covers the
+focus outline. The icon inside carries a small drop shadow in the same colour. The
+accessible label is "Next action" (not "Next step", to avoid confusion with runbook
+steps).
+
+```css
+@keyframes lantern-pulse {
+  from { box-shadow: 0 0 6px 0 var(--color-lantern-glow); }
+  to   { box-shadow: 0 0 18px 3px var(--color-lantern-glow-strong); }
+}
+```
+
+Under `prefers-reduced-motion: reduce` the pulse stops and the resting glow stays, so
+the next action is still marked.
 
 ---
 
@@ -694,7 +796,13 @@ focusable and has no focus style.
 All colour comes from CSS classes, never from inline attributes. The element carries
 `step-marker` and one class per state, `step-marker--default`, `--completed`,
 `--blocked`, `--not-reached` and `--current`. The stone path carries
-`step-marker__stone`.
+`step-marker__stone` and its outline comes from `STONE_PATH` in
+`components/stonePath.ts`, which the header scene reuses for its silhouettes.
+
+Size: the stone SVG is 48 by 64 and `flex: none`, so it never shrinks. The marker has
+`min-width: 48px` and no fixed width, so it grows to fit its label. The label under the
+stone ("Blocked here." or "Not reached") is `white-space: nowrap`, on one line. The
+path column is 136px wide to hold both (see Path column above).
 
 States:
 - Default: headstone colours above. On hover the border brightens to
@@ -721,33 +829,41 @@ border from 2 to 3. Turning those borders teal on hover would hide the state.
 
 ### ThreadLine
 
-Implemented as described in the rehearsal path section above. Stroke width 2px.
-All SVG content is `aria-hidden="true"`. The broken state includes a visually hidden
-`<title>` "Blocked transition" for screen readers that read SVG titles.
+Implemented as described in the rehearsal path section above: a 24 by 44 SVG, a
+slightly sagging curve, one class per state on the wrapper, stroke width 2px. All SVG
+content is `aria-hidden="true"`. The broken state is a snapped thread, two strands with
+frayed ends and a gap, in `--color-unresolved`, and it keeps the `<title>` "Blocked
+transition" for screen readers that read SVG titles. Every state is 44px tall, so the
+column does not change height between states.
 
 ### GhostNode
 
-A container used for missing dependencies in the dead-step panel. Semi-transparent
-background `--color-ghost-fill`, border 1px dashed `--color-ghost-border`,
-border-radius 6px, padding `--space-3`. Text colour `--color-ghost-text`.
+A missing dependency drawn as a small ghost, used in the dead-step panel. It is an
+inline-flex row: an SVG ghost on the left, the text on the right.
 
-The dependency name and kind are rendered in `--font-mono`. Each `GhostNode` names
-the dependency and its kind in visible text.
+- The ghost is a 36 by 44 SVG, `aria-hidden="true"`: a rounded head (two curves) and a
+  wavy hem (four curves) as one outline, fill `--color-ghost-fill`, stroke
+  `--color-ghost-border` at 2px, with two small eyes in the border colour. The SVG has no
+  text. The old dashed chip, its box and its padding are gone.
+- The text is real HTML, not SVG text: the dependency name in `--font-mono` at
+  `--text-sm` in `--color-text-primary`, and the kind, in parentheses, in
+  `--color-text-secondary`. Both sit on the page, with no background of their own, so
+  their contrast is the text-primary and text-secondary rows on `--color-bg` and the sky
+  tokens. The text wraps if a name is long.
+- A visually hidden span with "Missing dependency:" comes first in the text, so screen
+  readers announce what it is.
 
-Animation (default): a subtle vertical drift of 4px over 3s, `animation-direction:
-alternate`, `animation-timing-function: ease-in-out`.
+Animation: the whole ghost drifts up 5px and back over 5s, `ease-in-out`, `alternate`,
+`infinite`.
 
 ```css
 @keyframes ghost-drift {
   from { transform: translateY(0); }
-  to   { transform: translateY(4px); }
+  to   { transform: translateY(-5px); }
 }
 ```
 
-Reduced-motion: `animation: none`, element stays static.
-
-The GhostNode always renders a visually hidden span with text "Missing dependency:"
-before the dependency name, so screen readers announce its identity.
+Reduced-motion: `animation: none` from the global rule, the ghost stays static.
 
 ### LanternBadge
 
@@ -755,8 +871,9 @@ A small inline element rendered adjacent to the primary action button. It is the
 lantern icon described above. Next to it, a visually hidden `<span>` reads
 "Next action".
 
-The containing button also receives `data-lantern="true"` and a CSS rule that adds
-a `--color-lantern-glow` box shadow.
+The containing button also receives `data-lantern="true"`. The glow and its slow pulse
+are one CSS rule on that attribute (see Lantern above), so they sit on the one element
+that carries it.
 
 Only one element in the DOM carries `data-lantern="true"` at any time.
 
@@ -778,9 +895,18 @@ A fixed-width column to the left of document text, rendering 1-based line number
 in `--text-sm` `--font-mono` `--color-text-secondary` (not `text-dim`; line numbers
 are small text and must pass 4.5:1 on the surface they appear on). When a source range
 is highlighted (dead-step view), the lines within the range receive background
-`rgba(196, 111, 111, 0.15)` and the line numbers change to `--color-unresolved`.
+`--color-unresolved-highlight` and a 3px left border in `--color-unresolved`, and the
+line numbers change to `--color-unresolved`. Every row reserves the same 3px border
+(transparent when plain), so highlighted and plain rows stay aligned. The tint alone is
+not enough to see the range, so the border marks it as well.
 Aria: the highlighted region is wrapped in a `<mark>` or equivalent element with
 `aria-label` "Source passage, lines N to M".
+
+Long lines wrap at spaces (`white-space: pre-wrap`, `overflow-wrap: break-word`,
+`word-break: normal`). A word breaks mid-word only when that one word is wider than the
+row. The text cell has `min-width: 0` so it can shrink. The line number cell uses the
+row's line height and the row aligns to the top, so the number sits on the first row of
+a wrapped line.
 
 When viewing a historical run, the source passage is taken from `entry.rawText`, not
 from the current `state.rawText`.
@@ -801,6 +927,28 @@ shows one badge per entry (for example Observed then Unresolved, or Unresolved t
 "Not reached" is shown by the StepMarker of each later step, not by the trace list.
 
 The list is not a table; it is a styled `<ol>` for correct screen reader announcement.
+
+### RunHistory placement
+
+`RunHistory` sits inside the result column (`.graveyard-layout__detail`), after the
+report panel, on both result screens. It shares the left edge of the result content
+and is not indented differently from it. It no longer sits below the grid at the page
+edge. Its top margin is 0 because the column's own gap spaces it. No text changes.
+
+### Completed run
+
+A completed run reads as calm and finished.
+
+- Every stone shows the passed state (border `--color-simulated`) and every thread is
+  satisfied (`--color-thread-active`). Nothing on the path is red.
+- The outcome message is the largest text on the screen: `--font-heading` at
+  `--text-xl`, in `--color-simulated` on `--color-simulated-tint`, with a 4px left
+  border in `--color-simulated`. The contrast row is simulated on simulated-tint.
+- The disclaimer stays below it, small and italic, so the outcome is read first.
+- The legend still lists all four labels, including Unresolved with its red swatch. It
+  is a key to the trace, not a state, and it keeps its text. It is the only red on the
+  screen. It is kept so the labels in the trace stay decodable.
+- The lantern glow rests on Edit runbook, as before.
 
 ### ReportPanel
 

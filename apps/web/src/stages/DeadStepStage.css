@@ -44,7 +44,7 @@
 
 .dead-step-stage__ghost-list {
   display: flex;
-  gap: var(--space-3);
+  gap: var(--space-4) var(--space-8);
   flex-wrap: wrap;
 }
 

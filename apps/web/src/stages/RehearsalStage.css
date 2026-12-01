@@ -13,8 +13,16 @@
   border: 1px solid var(--color-border);
 }
 
+/* Completed run: calm and finished. The outcome is the largest thing on the screen,
+   in the simulated colour on its tint. The disclaimer below it stays quiet. */
 .rehearsal-stage__outcome--completed {
+  font-family: var(--font-heading);
+  font-size: var(--text-xl);
+  line-height: 1.3;
+  padding: var(--space-4) var(--space-5);
+  background: var(--color-simulated-tint);
   border-color: var(--color-simulated);
+  border-left-width: 4px;
   color: var(--color-simulated);
 }
 

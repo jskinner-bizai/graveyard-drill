@@ -13,8 +13,44 @@ body {
   font-size: var(--text-base);
   line-height: 1.6;
   color: var(--color-text-primary);
-  background: var(--color-bg);
+  /* Night sky: darkest at the top, lightest at the header horizon, then the page colour. */
+  background-color: var(--color-bg);
+  background-image: linear-gradient(
+    to bottom,
+    var(--color-sky-top) 0,
+    var(--color-sky-horizon) 240px,
+    var(--color-bg) 900px
+  );
+  background-repeat: no-repeat;
   min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Ground strip at the foot of the page. It picks up the header fence: two rails, a
+   row of pickets in front of the ground line, and the ground below. Decorative, no
+   text, no pointer events. */
+body::after {
+  content: "";
+  display: block;
+  flex: 0 0 auto;
+  height: 88px;
+  pointer-events: none;
+  background-image:
+    repeating-linear-gradient(
+      to right,
+      var(--color-border-strong) 0,
+      var(--color-border-strong) 4px,
+      transparent 4px,
+      transparent 14px
+    ),
+    linear-gradient(var(--color-border-strong), var(--color-border-strong)),
+    linear-gradient(var(--color-border-strong), var(--color-border-strong)),
+    linear-gradient(var(--color-border), var(--color-border)),
+    linear-gradient(var(--color-ground), var(--color-ground));
+  background-position: 3px 12px, 0 22px, 0 34px, 0 46px, 0 46px;
+  background-size: 100% 36px, 100% 2px, 100% 2px, 100% 2px, 100% 42px;
+  background-repeat: repeat-x, no-repeat, no-repeat, no-repeat, no-repeat;
 }
 
 h1,
@@ -57,9 +93,15 @@ sup {
 }
 
 #root {
+  flex: 1 0 auto;
+  width: 100%;
   max-width: 860px;
   margin: 0 auto;
   padding: 0 var(--space-4);
+}
+
+main {
+  padding-bottom: var(--space-12);
 }
 
 @media (min-width: 640px) {
@@ -182,17 +224,18 @@ sup {
   margin-bottom: var(--space-4);
 }
 
-/* Two-column layout for rehearsal/dead-step views */
+/* Two-column layout for rehearsal/dead-step views. The path column is wide enough
+   for a 48 by 64 stone with its label on one line below it. */
 .graveyard-layout {
   display: grid;
-  grid-template-columns: 80px 1fr;
+  grid-template-columns: 136px minmax(0, 1fr);
   gap: var(--space-6);
   align-items: start;
 }
 
 @media (max-width: 899px) {
   .graveyard-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -202,9 +245,17 @@ sup {
   align-items: center;
 }
 
+/* One step: the stone, then the thread to the next stone. */
+.graveyard-layout__path > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
 .graveyard-layout__detail {
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
+  min-width: 0;
 }
 

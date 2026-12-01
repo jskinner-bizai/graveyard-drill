@@ -1,7 +1,8 @@
 /* RunHistory.css: earlier run list shown on rehearsal and dead-step stages. */
 
+/* The history sits inside the result column, so it shares that column's left edge. */
 .run-history {
-  margin-top: var(--space-6);
+  margin-top: 0;
 }
 
 .run-history__heading {
