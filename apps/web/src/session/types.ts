@@ -59,8 +59,11 @@ export interface SessionState {
   viewingRun: number | null;
 }
 
+export type FixtureId = "cache-flush-drill" | "db-failover-drill";
+
 export type Action =
   | { type: "SET_RAW_TEXT"; text: string }
+  | { type: "LOAD_FIXTURE"; fixtureId: FixtureId }
   | { type: "SUBMIT_IMPORT" }
   | { type: "ACCEPT_DEPENDENCY"; stepId: string; dep: Dependency }
   | { type: "REMOVE_DEPENDENCY"; stepId: string; dep: Dependency }

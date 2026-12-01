@@ -83,10 +83,16 @@ from one place.
 - [x] Implement `reduce(state: SessionState, action: Action): SessionState` covering
   every action type in the union. The function MUST be pure: no mutation of input,
   no I/O, no DOM access.
+- [x] On `SET_RAW_TEXT`: store the text with CRLF and lone CR converted to LF.
+- [x] On `LOAD_FIXTURE`: set `rawText` to the matching fixture text (normalised to LF),
+  set `scenarioName` to the sample scenario name, and seed `scenarioResources` and
+  `scenarioAssumptions` from the sample scenario (available resources and confirmed
+  assumptions toggled true).
 - [x] On `SUBMIT_IMPORT`: call `parseRunbook(state.rawText)` from the engine; set
-  `parsed`; call `extractDependencies` for each step to build `reviewedSteps` with
-  `reviewed: false`, `confirmed: []`, and `proposals` from the extractor; advance
-  `stage` to `"review"`. Merge existing `scenarioResources` and
+  `parsed`; when the revision id is the same as the previous parse, keep the existing
+  `reviewedSteps`; otherwise call `extractDependencies` for each step to build fresh
+  `reviewedSteps` with `reviewed: false`, `confirmed: []`, and `proposals` from the
+  extractor; advance `stage` to `"review"`. Merge existing `scenarioResources` and
   `scenarioAssumptions`: keep existing names, add new names as `false`, drop names
   no longer present.
 - [x] On `ACCEPT_ALL_PROPOSALS`: for every `ReviewedStep`, move all proposals into
@@ -100,9 +106,9 @@ from one place.
   append the entry to `history`; set `viewingRun: null`; advance `stage` to
   `"rehearsal"` or `"dead-step"` depending on `trace.outcome`.
 - [x] On `SELECT_HISTORY_ENTRY`: set `viewingRun` to the given `runNumber`.
-- [x] On `RETURN_TO_IMPORT`: set `stage: "import"`, keep `rawText`, `history`,
+- [x] On `RETURN_TO_IMPORT`: set `stage: "import"`, set `viewingRun: null`, keep `rawText`, `history`,
   `scenarioResources`, and `scenarioAssumptions` intact.
-- [x] On `RETURN_TO_REVIEW`: set `stage: "review"`, keep `reviewedSteps`,
+- [x] On `RETURN_TO_REVIEW`: set `stage: "review"`, set `viewingRun: null`, keep `reviewedSteps`,
   `history`, `scenarioResources`, and `scenarioAssumptions` intact.
 - [x] Do NOT deduplicate history entries by revision id. Every call to `RUN_REHEARSAL`
   or `REPLAY` appends a new entry.
@@ -116,7 +122,8 @@ from one place.
 **Goal:** implement the pure derived-data selectors.
 
 - [x] Create `apps/web/src/session/selectors.ts`.
-- [x] Implement all selectors listed in `design.md` as named exports.
+- [x] Implement all selectors listed in `design.md` as named exports, including
+  `selectRunbookTitle` (first H1 heading in rawText, or "Untitled runbook").
 - [x] `selectCurrentSteps` must only include `ReviewedStep` entries where
   `reviewed === true`, mapping them to `Step` with `confirmed` as
   `requiredDependencies`.
@@ -142,6 +149,17 @@ from one place.
 **Goal:** test state transitions without touching the DOM.
 
 - [x] Create `apps/web/tests/session.test.ts` using Vitest.
+- [x] Test `LOAD_FIXTURE cache-flush-drill`: verify rawText is set, scenarioName and
+  scenario toggles are seeded; full path LOAD_FIXTURE, SUBMIT_IMPORT, ACCEPT_ALL_PROPOSALS,
+  ADVANCE_TO_SCENARIO, RUN_REHEARSAL ends `stage: "dead-step"` blocked at the step
+  titled "Obtain flush permission" with `cache-flush-permission` missing.
+- [x] Test `LOAD_FIXTURE db-failover-drill`: same path ends `stage: "rehearsal"` with
+  `outcome: "completed"`.
+- [x] Test `SET_RAW_TEXT` normalises CRLF to LF and lone CR to LF.
+- [x] Test `SUBMIT_IMPORT` on unchanged text keeps existing `reviewedSteps` reference.
+- [x] Test `RETURN_TO_IMPORT` sets `viewingRun` to null.
+- [x] Test `RETURN_TO_REVIEW` sets `viewingRun` to null.
+- [x] Test `selectRunbookTitle` returns the first H1 heading, or "Untitled runbook".
 - [x] Test `SUBMIT_IMPORT`: verify `stage` advances to `"review"`, `parsed` is
   non-null, `reviewedSteps` length matches `parsed.steps.length`, each `reviewedStep`
   has a `proposals` array.
@@ -249,23 +267,21 @@ from one place.
 **Refs:** US-W1.1, US-W1.2, US-W1.3, US-W1.4, US-W1.5, US-W1.6, US-W1.7, US-W10.6
 **Goal:** implement the first stage component.
 
-- [ ] Create `apps/web/src/stages/ImportStage.tsx`.
-- [ ] Props: `dispatch: (a: Action) => void; state: SessionState`.
-- [ ] Render the heading, text area, and three buttons using the copy strings from
+- [x] Create `apps/web/src/stages/ImportStage.tsx`.
+- [x] Props: `dispatch: (a: Action) => void; state: SessionState`.
+- [x] Render the heading, text area, and three buttons using the copy strings from
   `design.md`: `IMPORT_HEADING`, `IMPORT_EMPTY_STATE` (shown when text is empty),
   `IMPORT_BTN_SUBMIT`, `IMPORT_BTN_CACHE`, `IMPORT_BTN_DB`.
-- [ ] Import the two fixture raw strings via `?raw` Vite suffix from the correct
-  relative path `../../../fixtures/cache-flush-drill.md?raw` and
-  `../../../fixtures/db-failover-drill.md?raw`. Clicking a fixture button dispatches
-  `SET_RAW_TEXT` with the fixture text. No network request.
-- [ ] Show `IMPORT_REVISION` and `IMPORT_STEP_COUNT` when `state.parsed` is non-null
+- [x] Clicking a fixture button dispatches `LOAD_FIXTURE` with the corresponding
+  `fixtureId`. No network request.
+- [x] Show `IMPORT_REVISION` and `IMPORT_STEP_COUNT` when `state.parsed` is non-null
   and the stage is still `"import"`.
-- [ ] The text area has `aria-label` matching `IMPORT_TEXTAREA_LABEL`.
-- [ ] "Review steps" button (id `submit-import`) dispatches `SUBMIT_IMPORT`; it is
+- [x] The text area has `aria-label` matching `IMPORT_TEXTAREA_LABEL`.
+- [x] "Review steps" button (id `submit-import`) dispatches `SUBMIT_IMPORT`; it is
   disabled when the text area is empty.
 - [ ] Create `apps/web/tests/ImportStage.test.tsx` using `@testing-library/react`:
   - Renders the text area and both fixture buttons.
-  - Clicking "Load cache-flush-drill" populates the text area with the fixture text.
+  - Clicking "Load cache-flush-drill" dispatches LOAD_FIXTURE (spy on dispatch).
   - Clicking "Review steps" dispatches `SUBMIT_IMPORT` (spy on dispatch).
   - "Review steps" is disabled when the text area is empty.
 - [ ] Verify: `npm test -w apps/web` exits 0.
@@ -277,23 +293,23 @@ from one place.
 **Refs:** US-W2.1, US-W2.2, US-W2.3, US-W2.4, US-W2.5, US-W2.6, US-W2.7, US-W2.8, US-W2.9
 **Goal:** implement the dependency review component.
 
-- [ ] Create `apps/web/src/stages/ReviewStage.tsx`.
-- [ ] Props: `dispatch: (a: Action) => void; state: SessionState`.
-- [ ] Show the unreviewed step count using `REVIEW_WAITING_COUNT` copy.
-- [ ] Render an "Accept all proposed" button (id `accept-all-proposals`) that
+- [x] Create `apps/web/src/stages/ReviewStage.tsx`.
+- [x] Props: `dispatch: (a: Action) => void; state: SessionState`.
+- [x] Show the unreviewed step count using `REVIEW_WAITING_COUNT` copy.
+- [x] Render an "Accept all proposed" button (id `accept-all-proposals`) that
   dispatches `ACCEPT_ALL_PROPOSALS`. This button is the lantern target when any
   step is unreviewed.
-- [ ] For each `ReviewedStep` in `state.reviewedSteps`, render:
+- [x] For each `ReviewedStep` in `state.reviewedSteps`, render:
   - The step label using `REVIEW_STEP_LABEL` copy.
   - Each proposed dependency (from `step.proposals`) with Accept / Remove buttons.
   - Each confirmed dependency with a Remove button and an inline Rename form (not a
     modal dialog).
   - An "Add dependency" inline form (name input + kind selector, not a modal dialog).
   - A "Mark reviewed" button; once clicked the step shows `REVIEW_CONFIRMED`.
-- [ ] "Start scenario" button (id `advance-to-scenario`) dispatches
+- [x] "Start scenario" button (id `advance-to-scenario`) dispatches
   `ADVANCE_TO_SCENARIO` and is disabled until `selectAllReviewed(state)` is true.
-- [ ] Unreviewed steps show `REVIEW_UNREVIEWED` text.
-- [ ] Create `apps/web/tests/ReviewStage.test.tsx`:
+- [x] Unreviewed steps show `REVIEW_UNREVIEWED` text.
+- [x] Create `apps/web/tests/ReviewStage.test.tsx`:
   - All steps from a fixture render.
   - Unreviewed count is shown.
   - Accepting a proposal adds it to confirmed list in the UI.
@@ -310,19 +326,19 @@ from one place.
 **Refs:** US-W3.1, US-W3.2, US-W3.3, US-W3.4, US-W3.5, US-W3.6, US-W3.7
 **Goal:** implement the scenario definition component.
 
-- [ ] Create `apps/web/src/stages/ScenarioStage.tsx`.
-- [ ] Props: `dispatch: (a: Action) => void; state: SessionState`.
-- [ ] Derive resource and assumption names via `selectDependencyNames(state)`.
-- [ ] Render two checkbox groups, one for resources and one for assumptions, using the
+- [x] Create `apps/web/src/stages/ScenarioStage.tsx`.
+- [x] Props: `dispatch: (a: Action) => void; state: SessionState`.
+- [x] Derive resource and assumption names via `selectDependencyNames(state)`.
+- [x] Render two checkbox groups, one for resources and one for assumptions, using the
   `SCENARIO_RESOURCES_HEADING` and `SCENARIO_ASSUMPTIONS_HEADING` copy strings.
   Checkbox states are sourced from `state.scenarioResources` and
   `state.scenarioAssumptions`.
-- [ ] Render a text field for the scenario name, using `SCENARIO_NAME_LABEL`.
-- [ ] "Run rehearsal" button (id `run-rehearsal`) dispatches `RUN_REHEARSAL` and is
+- [x] Render a text field for the scenario name, using `SCENARIO_NAME_LABEL`.
+- [x] "Run rehearsal" button (id `run-rehearsal`) dispatches `RUN_REHEARSAL` and is
   enabled whenever there is at least one reviewed step.
-- [ ] When a fixture was loaded (`state.rawText` matches a fixture), pre-populate
-  toggles and name from the corresponding sample scenario constant.
-- [ ] Create `apps/web/tests/ScenarioStage.test.tsx`:
+- [x] When a fixture was loaded, toggles are pre-populated from the LOAD_FIXTURE
+  action which seeds scenarioResources and scenarioAssumptions.
+- [x] Create `apps/web/tests/ScenarioStage.test.tsx`:
   - All dependency names from reviewed steps appear as checkboxes.
   - Toggling a resource checkbox dispatches `TOGGLE_RESOURCE`.
   - "Run rehearsal" is enabled when there is at least one reviewed step.
@@ -336,50 +352,65 @@ from one place.
 **Refs:** US-W4.1 through US-W5.8, US-W6.3, US-W7.4, US-W7.5
 **Goal:** implement the trace view and the dead-step panel.
 
-- [ ] Create `apps/web/src/stages/RehearsalStage.tsx`.
-  - Props: `dispatch: (a: Action) => void; state: SessionState`.
+- [x] Create `apps/web/src/stages/RehearsalStage.tsx`.
+  - Props: `dispatch: (a: Action) => void; state: SessionState; onAnnounce: (msg: string) => void`.
+  - Use `selectViewedEntry(state)` to retrieve the entry being displayed.
   - Render the trace heading and outcome message using `REHEARSAL_HEADING`,
     `REHEARSAL_COMPLETED` or `REHEARSAL_BLOCKED` copy.
-  - Render `<TraceList>` with the current trace entries. Steps after the blocked step
+  - Render `<TraceList>` with the viewed entry's trace entries. Steps after the blocked step
     are shown as "Not reached" (not "ghost").
   - Render `<Legend>`.
-  - Show `REHEARSAL_DISCLAIMER` always, near the outcome.
-  - Show `<ReportPanel>` when a trace exists.
-  - Inject the outcome announcement text into the live region via state update when
-    the stage mounts.
-  - Show a "Replay" button (id `replay-rehearsal`) that dispatches `REPLAY`.
-  - Show `REHEARSAL_HISTORY_HEADING` and a list of prior runs from
-    `selectHistory(state)` using `HISTORY_ENTRY` copy. Clicking a prior run
-    dispatches `SELECT_HISTORY_ENTRY` with the run number.
-  - When `state.viewingRun` is non-null, display the selected `HistoryEntry`'s own
-    `rawText` and trace data, not the current state's text.
-- [ ] Create `apps/web/src/stages/DeadStepStage.tsx`.
-  - Props: `dispatch: (a: Action) => void; state: SessionState`.
+  - Show `REHEARSAL_DISCLAIMER` once, near the outcome message, not inside `ReportPanel`.
+  - Show `<ReportPanel>` when the viewed entry exists.
+  - Inject the outcome announcement text into the live region via `onAnnounce` when
+    the stage mounts (keyed on the entry's run number so it fires once per new run).
+  - Show a "Replay" button that dispatches `REPLAY`.
+  - Show an "Edit runbook" button (id `edit-runbook`) that dispatches `RETURN_TO_IMPORT`,
+    with the lantern badge when it is the lantern target.
+  - When `state.viewingRun` is non-null, show the `VIEWING_RUN_NOTICE` paragraph and
+    a "Back to latest run" button (id `back-to-latest`). The back button dispatches
+    `SELECT_HISTORY_ENTRY` with the latest run number.
+  - Render `<RunHistory>` showing all entries newest-first from `selectHistory(state)`.
+    Each entry button dispatches `SELECT_HISTORY_ENTRY` with its run number.
+- [x] Create `apps/web/src/stages/DeadStepStage.tsx`.
+  - Props: `dispatch: (a: Action) => void; state: SessionState; onAnnounce: (msg: string) => void`.
+  - Use `selectViewedEntry(state)` to retrieve the entry being displayed.
+  - Read `entry.trace.blockedAt` once before the early-return guard to avoid
+    TypeScript narrowing issues.
   - Render `DEAD_HEADING`.
   - Render the blocked step details using `DEAD_STEP_DETAIL` copy.
   - Render `<LineGutter>` with the source passage highlighted for
-    `blockedAt.sourceLines`. Use the viewed entry's `rawText` if `viewingRun` is set.
+    `blockedAt.sourceLines`. Use the viewed entry's `rawText`.
   - Render `<GhostNode>` for each missing dependency using `DEAD_MISSING_HEADING`.
     Each ghost node shows the dependency name and kind in text.
+  - Render `<Legend>` and `<TraceList>`.
+  - Show `REHEARSAL_DISCLAIMER` once, below the trace list, not inside `ReportPanel`.
   - Render "Edit runbook" button (id `edit-runbook`, dispatches `RETURN_TO_IMPORT`)
     and "Edit dependencies" button (dispatches `RETURN_TO_REVIEW`).
-  - Render "Replay" button (id `replay-dead-step`) that dispatches `REPLAY`.
+  - Render "Replay" button that dispatches `REPLAY`.
+  - When `state.viewingRun` is non-null, show the `VIEWING_RUN_NOTICE` paragraph and
+    a "Back to latest run" button (id `back-to-latest`).
   - Render `<ReportPanel>`.
-- [ ] Create `apps/web/tests/RehearsalStage.test.tsx`:
+  - Render `<RunHistory>`.
+- [x] Create `apps/web/src/components/RunHistory.tsx`: renders the history list
+  used by both result screens.
+- [x] Create `apps/web/tests/RehearsalStage.test.tsx`:
   - Completed trace renders `REHEARSAL_COMPLETED` text.
   - Blocked trace renders `REHEARSAL_BLOCKED` text.
-  - Live region element is present in the DOM.
-  - Disclaimer text `REHEARSAL_DISCLAIMER` is visible.
+  - `onAnnounce` is called with the outcome text on mount (the live region itself
+    is rendered by `App` and asserted in `App.test.tsx`).
+  - Disclaimer text `REHEARSAL_DISCLAIMER` is visible once per render.
   - "Replay" button is present.
   - History entries are shown with run numbers.
-- [ ] Create `apps/web/tests/DeadStepStage.test.tsx`:
+- [x] Create `apps/web/tests/DeadStepStage.test.tsx`:
   - Blocked step title is rendered.
   - Each missing dependency name appears.
   - "Edit runbook" button is present and dispatches `RETURN_TO_IMPORT`.
   - "Edit dependencies" button is present and dispatches `RETURN_TO_REVIEW`.
   - "Replay" button is present and dispatches `REPLAY`.
   - Steps after the dead step show "Not reached", not "ghost".
-- [ ] Create `apps/web/tests/report.test.ts`:
+  - Disclaimer text is visible.
+- [x] Create `apps/web/tests/report.test.ts`:
   - For a given `Trace` and `ReportMetadata`, `generateReport(trace, meta)` equals
     the string the ReportPanel would pass to the Blob constructor.
 - [ ] Verify: `npm test -w apps/web` exits 0.
@@ -391,29 +422,47 @@ from one place.
 **Refs:** US-W6.3, US-W6.4, US-W6.5, US-W6.6, US-W8.1 through US-W8.5
 **Goal:** wire all stages into `App.tsx` and implement the history view and the lantern.
 
-- [ ] Update `apps/web/src/App.tsx`:
+- [x] Update `apps/web/src/App.tsx`:
   - Use `React.useReducer(reduce, initialState)` to hold `SessionState`.
   - Switch on `state.stage` to render the appropriate stage component.
   - Render the `<SceneHeader>` SVG scene at the top of the page.
-  - Render a persistent top bar showing the product name "Graveyard Drill" and the
-    current revision id when `state.parsed` is non-null.
+  - Render a persistent top bar showing the current revision id when `state.parsed` is non-null.
   - Render a skip-to-main-content link as the very first focusable element.
   - Render the WAI-ARIA live region as a visually hidden `<div role="status"
-    aria-live="polite" aria-atomic="true">` near the top of the DOM tree.
-  - Manage the live region text in state and pass a setter to stage components that
-    need to announce outcomes.
-- [ ] Create `apps/web/src/stages/HistoryStage.tsx` (optional dedicated view; the
-  history list may also live inside `RehearsalStage`). If a dedicated stage is used,
-  it must render all entries using `HISTORY_ENTRY` copy and label the current run
-  with `HISTORY_CURRENT` and older ones with `HISTORY_OLDER`.
-- [ ] Ensure `selectLanternTarget(state)` is used in `App.tsx` to pass the target id
-  to whichever component renders the `<LanternBadge>`. Only one `<LanternBadge>` is
-  rendered at a time.
-- [ ] Create `apps/web/tests/lantern.test.ts`:
+    aria-live="polite" aria-atomic="true">` near the top of the DOM tree. The live
+    region is always present in the DOM from initial render.
+  - Manage the live region text in state and pass a setter (`onAnnounce`) to stage
+    components that need to announce outcomes.
+  - Render a stage trail `<ol>` at the top of main with `aria-current="step"` on the
+    active stage.
+  - For the `"history"` stage value: choose the screen based on `selectViewedEntry`
+    outcome: render `DeadStepStage` when the viewed entry is blocked, `RehearsalStage`
+    otherwise.
+- [ ] Create `apps/web/tests/App.test.tsx` using `@testing-library/react` and
+  `@testing-library/user-event`:
+  - Test 1 (cache-flush path): render `<App>`, then click through Load cache-flush-drill,
+    Review steps, Accept all proposed, Start scenario, Run rehearsal. Before the first
+    click and after every click assert that exactly one element matches
+    `[data-lantern=true]` and that its `id` matches the lantern table: `runbook-input`,
+    `submit-import`, `accept-all-proposals`, `advance-to-scenario`, `run-rehearsal`,
+    `edit-runbook`. After the last click assert: the dead step heading is shown, the
+    step title "Obtain flush permission from the on-call lead" is shown, a ghost node
+    names `cache-flush-permission`, the live region element is in the DOM, and the run
+    history lists run 1. Then click "Edit runbook" and assert the import screen is back
+    with the runbook text still in the text area.
+  - Test 2 (db-failover path): drive the same click sequence against the
+    db-failover-drill fixture and assert the app ends on the rehearsal screen with the
+    completed message and exactly one disclaimer.
+  - Test 3 (history navigation): run cache-flush to the dead step, click Replay so
+    there are two runs, click run 1 in the history, assert the earlier run notice and
+    the back-to-latest button appear and that the source passage is still shown. Then
+    click Back to latest run and assert the notice is gone.
+  - Buttons carrying the lantern have extra visually hidden text; match button names
+    with a regular expression.
+  - jsdom has no clipboard and no createObjectURL: do not click export or copy.
+- [x] Create `apps/web/tests/lantern.test.ts`:
   - For each `Stage` value, construct the minimal `SessionState` for that stage and
     assert `selectLanternTarget` returns a non-empty string.
-  - Render `<App>` from the initial state and assert exactly one element carries
-    `data-lantern="true"`.
 - [ ] Verify: `npm test -w apps/web` exits 0.
 
 ---
@@ -424,11 +473,12 @@ from one place.
 **Goal:** populate `tokens.css`, `global.css`, and `reduced-motion.css` with the
 concrete values from `design.md`.
 
-- [ ] Populate `apps/web/src/styles/tokens.css` with every CSS custom property from
-  the palette, type scale, and spacing scale in `design.md`. No values may differ
-  from those listed in the spec. Add a comment referencing `tokens.ts` as the
-  palette source of truth.
+- [x] `apps/web/src/styles/tokens.css` already contains all CSS custom properties from
+  the palette, type scale, and spacing scale in `design.md`. Values match the spec.
+  Comment references `tokens.ts` as the palette source of truth.
 - [ ] Populate `apps/web/src/styles/global.css` with:
+  (Open: no rule enforces the 13px minimum; every size in use is a token at or above
+  `--text-sm`, but the floor itself is not written.)
   - A CSS reset (margin 0, box-sizing border-box).
   - `font-family: var(--font-ui)` on `body`.
   - `color: var(--color-text-primary)` and `background: var(--color-bg)` on `body`.
@@ -440,8 +490,11 @@ concrete values from `design.md`.
     responsive as described in `design.md`.
   - Focus ring: `:focus-visible { outline: 2px solid var(--color-lantern);
     outline-offset: 2px; }`.
-- [ ] Populate `apps/web/src/styles/reduced-motion.css` with:
-  `@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }`
+  - Utility classes: skip-link, sr-only, stage-trail, btn, btn--primary, stage-heading,
+    revision-bar, graveyard-layout.
+- [x] Populate `apps/web/src/styles/reduced-motion.css` with the
+  `@media (prefers-reduced-motion: reduce)` block disabling all animations and
+  transitions.
 - [ ] Verify: `npm run build -w apps/web` exits 0 (CSS is imported and bundled).
 
 ---
@@ -457,36 +510,46 @@ LanternBadge, Legend, LineGutter, TraceList, ReportPanel, SceneHeader)
   tagline. The SVG is `aria-hidden="true"` and `focusable="false"`. The product name
   and tagline are also rendered as accessible text in a sibling `<header>` element.
   Fog layer animation respects `prefers-reduced-motion`.
+  (Open: the name and tagline are in a `div` overlay, not a sibling `<header>`, and
+  the SVG itself carries no name or tagline text.)
 - [ ] Create `apps/web/src/components/StepMarker.tsx` with the five states (default,
   completed, blocked with crack SVG, not-reached, current). "Not reached" replaces
   the old "ghost" step state. All state differences are carried by both CSS class and
   aria-label text.
-- [ ] Create `apps/web/src/components/ThreadLine.tsx` with the four states (pending,
+  (Open: only not-reached has a state class; hover brightens the stone with a filter
+  instead of the border; the current state has no glow; the aria-label sits on a
+  `div` without a role.)
+- [x] Create `apps/web/src/components/ThreadLine.tsx` with the four states (pending,
   satisfied, broken, dashed-dim). The broken state uses inline SVG with two `<path>`
   segments, frayed forks, and a `<title>` "Blocked transition". Reduced-motion
-  removes dasharray animation.
-- [ ] Create `apps/web/src/components/GhostNode.tsx` with the `ghost-drift` animation
+  removes dasharray animation (the global rule in `reduced-motion.css` covers it).
+- [x] Create `apps/web/src/components/GhostNode.tsx` with the `ghost-drift` animation
   and the visually hidden prefix span. Each ghost node shows the dependency name and
   its kind in text.
-- [ ] Create `apps/web/src/components/LanternBadge.tsx` with the inline SVG lantern
+- [x] Create `apps/web/src/components/LanternBadge.tsx` with the inline SVG lantern
   (body, bail, glow circle as specified in `design.md`) and the visually hidden
-  "Next action" span. Renders `data-lantern="true"` on its root element.
-- [ ] Create `apps/web/src/components/Legend.tsx` with four items as a `role="list"`.
-- [ ] Create `apps/web/src/components/LineGutter.tsx` rendering line numbers in
+  "Next action" span. The containing button carries `data-lantern="true"`, set by
+  the stage that renders it; the glow rule lives in `LanternBadge.css`.
+- [x] Create `apps/web/src/components/Legend.tsx` with four items as a `role="list"`.
+- [x] Create `apps/web/src/components/LineGutter.tsx` rendering line numbers in
   `--font-mono --text-sm --color-text-secondary` and highlighted ranges using a
-  `<mark>` or equivalent with `aria-label`. When viewing a historical run, source
-  lines are taken from the entry's `rawText`, not the current state's text.
+  `<mark>` with `aria-label`. It renders the text it is given; the result screens
+  pass the viewed entry's `rawText`.
 - [ ] Create `apps/web/src/components/TraceList.tsx` rendering an `<ol>` of
   `TraceEntry` items with label badges using `data-label` attributes styled by CSS.
   Steps after the blocked step are shown with the visible text "Not reached" and
   reduced opacity.
-- [ ] Create `apps/web/src/components/ReportPanel.tsx` implementing the export and
+  (Open: the engine never emits entries for later steps, so that branch never runs
+  for a real trace, and it marks the blocked step's own second and later entries as
+  "Not reached" instead of showing their badge.)
+- [x] Create `apps/web/src/components/ReportPanel.tsx` implementing the export and
   copy actions. The export action constructs a `Blob` with MIME type `text/plain`,
   creates an anchor element, sets `download` to a name derived from scenario and
   revision id, clicks it, and revokes the object URL. The copy action uses
   `navigator.clipboard.writeText`. The status `<p>` has `role="status"` and
-  `aria-live="polite"`.
-- [ ] Add CSS for each component, either as a CSS module or as a `<style>` element
+  `aria-live="polite"`. The panel does not render the disclaimer; each result screen
+  renders it once next to the outcome.
+- [x] Add CSS for each component, either as a CSS module or as a `<style>` element
   adjacent to the component. Use only the tokens from `tokens.css`.
 - [ ] Verify: `npm run build -w apps/web` exits 0.
 

@@ -158,3 +158,39 @@ describe("runRehearsal", () => {
     expect(JSON.stringify(scenario)).toBe(original);
   });
 });
+
+// Counterexample from P-5 fast-check seed 666329751:
+// One step (step-162) requires [a (resource), a0 (resource)].
+// Scenario has availableResources: [a], confirmedAssumptions: [].
+// The step emits Observed for "a" (satisfied), then Unresolved for "a0" (missing).
+// Entries before the first Unresolved include the Observed entry for the blocked
+// step itself, while a rehearsal of the zero pre-block steps has empty entries.
+// The correct invariant is not "entries before Unresolved equal pre-block entries"
+// but "entries whose stepId is a pre-block step equal pre-block entries".
+describe("P-5 counterexample: partially satisfied first step", () => {
+  it("emits Observed then Unresolved for a step with one satisfied and one missing dep", () => {
+    const step: Step = {
+      id: "step-162",
+      title: "Step 162",
+      sourceLines: { startLine: 162, endLine: 164 },
+      requiredDependencies: [
+        { name: "a", kind: "resource" },
+        { name: "a0", kind: "resource" },
+      ],
+    };
+    const scenario: Scenario = {
+      name: "partial",
+      availableResources: ["a"],
+      confirmedAssumptions: [],
+    };
+    const trace = runRehearsal([step], scenario, "rev-p5");
+    expect(trace.outcome).toBe("blocked");
+    expect(trace.blockedAt).not.toBeNull();
+    expect(trace.blockedAt?.stepId).toBe("step-162");
+    // First entry: Observed for "a" (the satisfied dep).
+    expect(trace.entries[0]).toMatchObject({ label: "Observed", dependencyName: "a" });
+    // Second entry: Unresolved for "a0" (the missing dep).
+    expect(trace.entries[1]).toMatchObject({ label: "Unresolved", dependencyName: "a0" });
+    expect(trace.entries).toHaveLength(2);
+  });
+});

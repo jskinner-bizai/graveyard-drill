@@ -1,4 +1,4 @@
-import React from "react";
+import { StrictMode } from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App.js";
 import "./styles/tokens.css";
@@ -10,7 +10,7 @@ if (rootEl === null) {
 }
 
 ReactDOM.createRoot(rootEl).render(
-  <React.StrictMode>
+  <StrictMode>
     <App />
-  </React.StrictMode>
+  </StrictMode>
 );

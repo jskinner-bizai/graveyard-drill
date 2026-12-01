@@ -433,3 +433,215 @@ Bookkeeping:
 **Checks run after this session (by hand, 2026-11-13):** npm install ok, typecheck clean, 60 engine tests passing (12 fast-check properties, including the new P-11 and P-12), 77 web tests passing, build clean. The Verify sub-step of T-10 is still unticked in the spec.
 
 **Note:** this session ended with exit code 1 because the Kiro account reached its monthly usage limit on the last request. Every file listed above had already been written.
+
+---
+
+## 2026-11-30
+
+**Surface:** Kiro CLI chat, model Auto. Session ran from 9:46 PM to 10:19 PM.
+
+**Prompt summary:** User asked Kiro to apply five pre-build review changes to the pure modules, then implement T-W9 through T-W14 (import, review, scenario, rehearsal, dead-step stages; app shell with stage router; CSS tokens and base styles; visual components).
+
+**Review changes applied:**
+
+1. LOAD_FIXTURE action added: sets rawText, scenarioName, scenarioResources and scenarioAssumptions from the fixture sample scenario. Full-path tests confirm cache-flush ends dead-step (blocked at flush permission) and db-failover ends completed.
+
+2. selectRunbookTitle added to selectors.ts: reads first H1 heading from rawText with H1_RE (/^#\s+(.+)$/m), falls back to "Untitled runbook". buildHistoryEntry in reducer uses selectRunbookTitle instead of first step title.
+
+3. SET_RAW_TEXT normalises CRLF and lone CR to LF via normalizeLineEndings. LOAD_FIXTURE also normalises before storing. Tests added for all three cases.
+
+4. RETURN_TO_IMPORT and RETURN_TO_REVIEW both set viewingRun to null.
+
+5. SUBMIT_IMPORT keeps existing reviewedSteps when revision id is unchanged.
+
+**Files changed for review items:**
+
+- `apps/web/src/session/types.ts`: added FixtureId type and LOAD_FIXTURE action variant
+- `apps/web/src/session/reducer.ts`: SET_RAW_TEXT normalises line endings; LOAD_FIXTURE seeds rawText + scenario toggles; SUBMIT_IMPORT keeps reviewedSteps on same revision; RETURN_TO_IMPORT and RETURN_TO_REVIEW set viewingRun to null; buildHistoryEntry uses selectRunbookTitle
+- `apps/web/src/session/selectors.ts`: added selectRunbookTitle (first H1 or "Untitled runbook")
+- `apps/web/tests/session.test.ts`: added LOAD_FIXTURE tests (both fixtures, full path), SET_RAW_TEXT normalisation tests, SUBMIT_IMPORT same-revision test, RETURN_TO_IMPORT/REVIEW viewingRun tests, selectRunbookTitle tests
+- `apps/web/tests/properties.test.ts`: added LOAD_FIXTURE to arbAction
+- `.kiro/specs/web-rehearsal/design.md`: updated action union (LOAD_FIXTURE), selectors list (selectRunbookTitle), added design notes for SET_RAW_TEXT normalisation, LOAD_FIXTURE seeding, SUBMIT_IMPORT same-revision, RETURN_TO viewingRun, ReportMetadata.runbookTitle
+- `.kiro/specs/web-rehearsal/tasks.md`: updated T-W3 (LOAD_FIXTURE, SET_RAW_TEXT, same-revision SUBMIT_IMPORT), T-W4 (selectRunbookTitle), T-W5 (new tests); ticked sub-steps for T-W9 through T-W15 (files written)
+
+**T-W9 through T-W14 implementation files:**
+
+Stage components:
+- `apps/web/src/stages/ImportStage.tsx`: import heading, textarea, fixture buttons (LOAD_FIXTURE), submit button with lantern; CSS
+- `apps/web/src/stages/ImportStage.css`: textarea, fixture row, actions, meta, empty state styles
+- `apps/web/src/stages/ReviewStage.tsx`: accept-all button, step cards with proposals, confirmed deps, inline rename/add forms, mark-reviewed; CSS
+- `apps/web/src/stages/ReviewStage.css`: step card, dep rows, add/rename forms
+- `apps/web/src/stages/ScenarioStage.tsx`: resource and assumption checkboxes, scenario name input, run-rehearsal button; CSS
+- `apps/web/src/stages/ScenarioStage.css`: group cards, checkbox rows, name input
+- `apps/web/src/stages/RehearsalStage.tsx`: outcome message, graveyard-layout with StepMarker and ThreadLine path, TraceList, Legend, ReportPanel, replay/edit buttons, history list; CSS
+- `apps/web/src/stages/RehearsalStage.css`: outcome, disclaimer, actions, history list styles
+- `apps/web/src/stages/DeadStepStage.tsx`: blocked step detail, LineGutter with highlight, GhostNode list, trace list, edit/replay buttons, ReportPanel; CSS
+- `apps/web/src/stages/DeadStepStage.css`: detail panel, source block, missing heading, ghost list, actions
+
+Visual components:
+- `apps/web/src/components/SceneHeader.tsx`: inline SVG with moon, headstone silhouettes, fence pickets, fog layer div; accessible title/tagline in div overlay; CSS
+- `apps/web/src/components/SceneHeader.css`: scene dimensions, fog-drift animation, title positioning
+- `apps/web/src/components/StepMarker.tsx`: five states (default, completed, blocked with crack, not-reached, current) each with SVG headstone and aria-label; CSS
+- `apps/web/src/components/StepMarker.css`: flex layout, hover, focus styles
+- `apps/web/src/components/ThreadLine.tsx`: four states (pending, satisfied, broken with frayed forks and title, dashed-dim); CSS
+- `apps/web/src/components/ThreadLine.css`: container
+- `apps/web/src/components/GhostNode.tsx`: ghost-drift animation, sr-only prefix span, name and kind text; CSS
+- `apps/web/src/components/GhostNode.css`: ghost-drift keyframes, fill, border, text colours
+- `apps/web/src/components/LanternBadge.tsx`: SVG lantern icon, sr-only "Next action" span; CSS
+- `apps/web/src/components/LanternBadge.css`: data-lantern box-shadow rule, flex alignment
+- `apps/web/src/components/Legend.tsx`: four-item list with swatches; CSS
+- `apps/web/src/components/Legend.css`: flex row, swatch squares, label colours
+- `apps/web/src/components/LineGutter.tsx`: line numbers with highlighted range using mark and aria-label, context lines; CSS
+- `apps/web/src/components/LineGutter.css`: flex column, number gutter, highlighted row
+- `apps/web/src/components/TraceList.tsx`: ol of trace entries, data-label badges, dep name, Not reached for post-blocked entries; CSS
+- `apps/web/src/components/TraceList.css`: badge colours per data-label, not-reached opacity
+- `apps/web/src/components/ReportPanel.tsx`: Export and Copy buttons using buildReportText and reportFileName; Blob download with URL revoke; clipboard; status p with role=status; CSS
+- `apps/web/src/components/ReportPanel.css`: section layout, disclaimer blockquote, status text
+
+App shell:
+- `apps/web/src/App.tsx`: useReducer with reduce/initialState; skip link; sr-only live region; SceneHeader; stage trail ol with aria-current; revision bar; renderStage switch; onAnnounce callback
+- `apps/web/src/main.tsx`: removed React default import, uses named StrictMode import
+
+New utility modules:
+- `apps/web/src/copy.ts`: all user-facing strings matching design.md copy table
+- `apps/web/src/report.ts`: buildReportText(entry) and reportFileName(entry) pure functions
+
+Updated styles:
+- `apps/web/src/styles/global.css`: added skip-link, sr-only, stage-trail, btn, btn--primary, stage-heading, revision-bar, graveyard-layout utilities
+
+Tests:
+- `apps/web/tests/ImportStage.test.tsx`: renders, fixture buttons dispatch LOAD_FIXTURE, submit dispatches SUBMIT_IMPORT, disabled when empty
+- `apps/web/tests/ReviewStage.test.tsx`: steps render, unreviewed count, accept-all dispatches, start-scenario enabled after review
+- `apps/web/tests/ScenarioStage.test.tsx`: checkboxes render, toggle dispatches, run-rehearsal enabled, pre-population
+- `apps/web/tests/RehearsalStage.test.tsx`: completed text, disclaimer, replay button, history entries
+- `apps/web/tests/DeadStepStage.test.tsx`: blocked step title, missing deps, edit/replay dispatch, Not reached label
+- `apps/web/tests/report.test.ts`: buildReportText equals generateReport, disclaimer present, reportFileName safe chars
+- `apps/web/tests/lantern.test.ts`: selectLanternTarget returns non-empty string for all stages
+
+**No shell commands run. Verify sub-steps left unticked for the user to run.**
+
+---
+
+## 2026-11-30 (second session)
+
+**Surface:** Kiro CLI chat, model Auto. Session ran from 11:19 PM to 11:32 PM.
+
+**Prompt summary:** User gave Kiro the check results from the first session and eight
+review findings. The check results were: `npm run typecheck` failed with 3 errors in
+`DeadStepStage.tsx`, and 19 of 136 web tests failed because `tests/setup.ts` did not
+unmount between tests and because one render produced duplicate text.
+
+**What the session wrote, checked against the files on 2026-12-01:**
+
+- `apps/web/src/session/selectors.ts`: `selectViewedEntry`, which returns the entry for
+  `viewingRun`, the latest entry when `viewingRun` is null, or null for empty history.
+- `apps/web/src/session/reducer.ts`: the `SELECT_HISTORY_ENTRY` rule. An unknown run
+  number returns state unchanged. The latest run number sets `viewingRun` to null.
+- `apps/web/src/components/RunHistory.tsx`: the history list used by both result screens.
+- `apps/web/src/App.tsx`: the screen is chosen from the viewed entry. A blocked entry
+  renders `DeadStepStage`, any other entry renders `RehearsalStage`.
+- `apps/web/src/copy.ts`: component strings moved into it. Three literals were left in
+  `ReviewStage.tsx`.
+- `apps/web/src/components/LineGutter.tsx` and `apps/web/tests/LineGutter.test.tsx`:
+  the LineGutter fix and its test.
+- Query fixes in the component tests under `apps/web/tests`.
+
+**Where it stopped:** the account reached its monthly usage limit. The App test,
+`tasks.md`, `design.md` and this log were not done. One typecheck error group was only
+half fixed: the `useEffect` in `DeadStepStage.tsx` was repaired, the component body was
+not.
+
+---
+
+## 2026-12-01
+
+**Surface:** Kiro CLI chat, model Auto. No shell access in this session; every change
+is a static file edit.
+
+**Prompt summary:** User gave the check results from 2026-11-30, 11:35 PM, and asked
+Kiro to finish the open work from the second session.
+
+**Check results received:**
+
+- `npm run typecheck` and `npm run build` failed in `apps/web` with the same three
+  errors: `src/stages/DeadStepStage.tsx` lines 80, 87 and 88, TS18047, `blockedAt` is
+  possibly null. The early return tested `entry.trace.blockedAt`, and the component then
+  read it into a new const, which lost the narrowing.
+- `npm test` in `apps/web`: 148 of 148 passed.
+- `npm test` in `packages/engine`: 59 of 60 passed. The failing test was the P-5 property
+  in `tests/properties.test.ts`. fast-check seed 666329751, path
+  `25:69:0:3:2:3:2:2:2:3:3:3:3:3:3:3:3:3:3:3:3:3:3:3:3:3:5:4:4`, shrunk 28 times, failed
+  after 26 tests. The counterexample: six steps, the first (`step-162`) requiring
+  resources `a` and `a0`, the rest with no dependencies. The scenario had
+  `availableResources: [a]` and no confirmed assumptions.
+
+**What the P-5 seed showed:** `rehearsal.ts` emits Observed and Assumed entries for a
+step's satisfied dependencies first, then Unresolved entries for the missing ones. In the
+counterexample the blocked step is the first step. Its entry for `a` is Observed and
+comes before the Unresolved entry for `a0`. The old property compared every entry before
+the first Unresolved entry with a rehearsal of only the earlier steps, which has no
+entries. The two sides differ because the blocked step's own Observed entry is in the
+first list. The engine behaves as designed. The property was wrong. The engine source
+was not changed.
+
+**What changed:**
+
+Fix for the typecheck errors:
+- `apps/web/src/stages/DeadStepStage.tsx`: `blockedAt` is read once before the early
+  return. The no-data paragraph shows when the entry or `blockedAt` is null.
+
+P-5:
+- `packages/engine/tests/properties.test.ts`: P-5 now compares the entries whose `stepId`
+  belongs to a step before the blocked one with the entries of a rehearsal of only those
+  steps. `numRuns` stays at 100.
+- `packages/engine/tests/rehearsal.test.ts`: the counterexample added as a plain unit
+  test. One step requiring `a` and `a0`, only `a` available, outcome blocked, entries
+  are Observed for `a` then Unresolved for `a0`.
+- `.kiro/specs/rehearsal-engine/design.md`: P-5 restated, with a note that the blocked
+  step may contribute Observed or Assumed entries before its first Unresolved entry.
+- `.kiro/specs/rehearsal-engine/tasks.md`: the P-5 line in T-7 restated.
+
+Review items:
+- `.kiro/specs/web-rehearsal/design.md`: removed the `rehearsal (blocked)` row from the
+  lantern table and added a note that a blocked run always shows the dead step screen.
+  Documented `selectViewedEntry`, the `SELECT_HISTORY_ENTRY` rule, `RunHistory`, the
+  screen choice from the viewed entry, the earlier run notice, the back-to-latest button
+  and the disclaimer placement. The ReportPanel paragraph no longer describes a
+  blockquote. The directory layout lists `RunHistory.tsx` and `App.test.tsx` and no longer
+  lists `HistoryStage`. The copy table was extended to match `apps/web/src/copy.ts`.
+- `apps/web/src/copy.ts`: added the Kind label, the two kind option labels, Save, Cancel
+  and the rename aria-label.
+- `apps/web/src/stages/ReviewStage.tsx`: now uses those strings. Save, Cancel and the
+  rename aria-label were also still literals, so they were moved with the three named
+  in the review.
+- `apps/web/tests/App.test.tsx`: new. Three tests: the cache flush path with the lantern
+  checked before the first click and after every click, then Edit runbook; the
+  db-failover path ending on the rehearsal screen with one disclaimer; and the history
+  navigation path with Replay, run 1, the earlier run notice, back to latest.
+- `apps/web/tests/RehearsalStage.test.tsx`: added a test that `onAnnounce` is called
+  with the completed text on mount.
+- `apps/web/src/components/ReportPanel.css`: removed the unused disclaimer rule.
+- `.kiro/specs/web-rehearsal/tasks.md`: T-W12 to T-W15 restored from
+  `tasks.before-08.md` with the design changes applied. The Full visual polish pass list
+  is removed. Every Verify sub-step is unticked. Sub-steps left unticked because the code
+  does not do everything they say: SceneHeader (name and tagline are in a `div`, not a
+  sibling `header`), StepMarker (hover uses a filter, current state has no glow, only
+  not-reached has a state class), TraceList (see below), the `global.css` bullet in T-W14
+  (no rule enforces the 13px floor), and the App test sub-step in T-W13 is ticked only
+  because the file now exists.
+- `apps/web/tests/contrast.test.ts`, `extractor.test.ts`, `properties.test.ts`: comment
+  dashes changed to colons and the hyphen divider lines removed.
+- `docs/kiro-log.md`: corrected the date of the 2026-11-14 entry to 2026-11-30 and added
+  the entries for the second session and this one.
+
+**Found while checking the ticks, not fixed:** `apps/web/src/components/TraceList.tsx`
+marks every entry after the first entry of the blocked step as "Not reached". A blocked
+step with a satisfied dependency before the missing one, or with two missing
+dependencies, therefore shows "Not reached" instead of the Unresolved badge on its later
+entries. The engine never emits entries for steps after the blocked one, so the branch
+has no correct use today.
+
+**Not verified:** no check was run in this session. The results of `npm run typecheck`,
+`npm test` and `npm run build` are to be added by the user.
+
+**Checks run after this session (by hand, 2026-12-01, 5:40 PM):** npm install ok, typecheck clean, 61 engine tests passing, 152 web tests passing, build clean. The session ran from 5:30 PM to 5:38 PM.

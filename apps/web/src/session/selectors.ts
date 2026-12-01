@@ -4,6 +4,22 @@
 import type { Scenario, Step, Trace } from "@graveyard-drill/engine";
 import type { HistoryEntry, ReviewedStep, SessionState } from "./types.js";
 
+// Matches a level-one ATX heading: one hash, a space, then the title text.
+const H1_RE = /^#\s+(.+)$/m;
+
+/**
+ * Derive the runbook title from the first level-one heading in the document.
+ * Falls back to "Untitled runbook" when none is found.
+ * Pure: reads only state.rawText.
+ */
+export function selectRunbookTitle(state: SessionState): string {
+  const match = H1_RE.exec(state.rawText);
+  if (match !== null) {
+    return match[1]?.trim() ?? "Untitled runbook";
+  }
+  return "Untitled runbook";
+}
+
 export function selectReviewedSteps(state: SessionState): ReviewedStep[] {
   return state.reviewedSteps;
 }
@@ -82,6 +98,21 @@ export function selectHistory(state: SessionState): HistoryEntry[] {
 }
 
 /**
+ * Returns the entry whose runNumber equals viewingRun, or the latest entry when
+ * viewingRun is null, or null when history is empty.
+ * Pure: no side effects.
+ */
+export function selectViewedEntry(state: SessionState): HistoryEntry | null {
+  if (state.viewingRun !== null) {
+    return state.history.find((e) => e.runNumber === state.viewingRun) ?? null;
+  }
+  if (state.history.length > 0) {
+    return state.history[state.history.length - 1] ?? null;
+  }
+  return null;
+}
+
+/**
  * Derive the lantern target element id from the current state.
  * This value is NEVER stored in SessionState; it is computed fresh on every call.
  *
@@ -91,10 +122,12 @@ export function selectHistory(state: SessionState): HistoryEntry[] {
  *   review    any step not reviewed         -> button#accept-all-proposals
  *   review    all steps reviewed            -> button#advance-to-scenario
  *   scenario  (any)                         -> button#run-rehearsal
- *   rehearsal completed, viewing latest     -> button#edit-runbook
- *   rehearsal blocked, viewing latest       -> button#view-dead-step
+ *   rehearsal (any)                         -> button#edit-runbook
  *   dead-step (any)                         -> button#edit-runbook
  *   history   (any)                         -> button#edit-runbook
+ *
+ * Note: a blocked run always goes to dead-step stage, so rehearsal stage always
+ * shows a completed outcome. The lantern always points to edit-runbook there.
  */
 export function selectLanternTarget(state: SessionState): string {
   switch (state.stage) {
@@ -120,12 +153,6 @@ export function selectLanternTarget(state: SessionState): string {
     }
 
     case "rehearsal": {
-      if (
-        state.currentTrace !== null &&
-        state.currentTrace.outcome === "blocked"
-      ) {
-        return "view-dead-step";
-      }
       return "edit-runbook";
     }
 

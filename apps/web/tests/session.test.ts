@@ -1,4 +1,4 @@
-// session.test.ts -- unit tests for the SessionState reducer and selectors.
+// session.test.ts: unit tests for the SessionState reducer and selectors.
 // No DOM, no React.
 
 import { describe, it, expect } from "vitest";
@@ -7,7 +7,9 @@ import {
   selectCurrentSteps,
   selectHistory,
   selectLanternTarget,
+  selectRunbookTitle,
   selectUnreviewedCount,
+  selectViewedEntry,
 } from "../src/session/selectors.js";
 import type { Action, SessionState } from "../src/session/types.js";
 import {
@@ -239,7 +241,7 @@ describe("REPLAY", () => {
 });
 
 describe("SELECT_HISTORY_ENTRY", () => {
-  it("sets viewingRun to the given run number", () => {
+  it("sets viewingRun to null when selecting the latest run", () => {
     let s = dispatch(
       initialState,
       { type: "SET_RAW_TEXT", text: cacheFlushRaw },
@@ -254,11 +256,12 @@ describe("SELECT_HISTORY_ENTRY", () => {
       s = reduce(s, { type: "TOGGLE_ASSUMPTION", name: a });
     }
     const sAfterRun = reduce(s, { type: "RUN_REHEARSAL" });
+    // Run 1 is the latest, so selecting it sets viewingRun to null.
     const sAfterSelect = reduce(sAfterRun, {
       type: "SELECT_HISTORY_ENTRY",
       runNumber: 1,
     });
-    expect(sAfterSelect.viewingRun).toBe(1);
+    expect(sAfterSelect.viewingRun).toBeNull();
   });
 });
 
@@ -397,5 +400,208 @@ describe("selectUnreviewedCount", () => {
   it("returns 0 after ACCEPT_ALL_PROPOSALS", () => {
     const s = dispatch(stateAfterImport(), { type: "ACCEPT_ALL_PROPOSALS" });
     expect(selectUnreviewedCount(s)).toBe(0);
+  });
+});
+
+describe("LOAD_FIXTURE cache-flush-drill", () => {
+  it("sets rawText to cache fixture text", () => {
+    const s = reduce(initialState, { type: "LOAD_FIXTURE", fixtureId: "cache-flush-drill" });
+    expect(s.rawText).toBe(cacheFlushRaw.replace(/\r\n|\r/g, "\n"));
+  });
+
+  it("sets scenarioName from sample scenario", () => {
+    const s = reduce(initialState, { type: "LOAD_FIXTURE", fixtureId: "cache-flush-drill" });
+    expect(s.scenarioName).toBe(CACHE_FLUSH_SCENARIO.name);
+  });
+
+  it("seeds scenarioResources from sample scenario", () => {
+    const s = reduce(initialState, { type: "LOAD_FIXTURE", fixtureId: "cache-flush-drill" });
+    for (const name of CACHE_FLUSH_SCENARIO.availableResources) {
+      expect(s.scenarioResources[name]).toBe(true);
+    }
+  });
+
+  it("seeds scenarioAssumptions from sample scenario", () => {
+    const s = reduce(initialState, { type: "LOAD_FIXTURE", fixtureId: "cache-flush-drill" });
+    for (const name of CACHE_FLUSH_SCENARIO.confirmedAssumptions) {
+      expect(s.scenarioAssumptions[name]).toBe(true);
+    }
+  });
+
+  it("full path: LOAD_FIXTURE, SUBMIT_IMPORT, ACCEPT_ALL_PROPOSALS, ADVANCE_TO_SCENARIO, RUN_REHEARSAL ends dead-step blocked at flush permission", () => {
+    const s = dispatch(
+      initialState,
+      { type: "LOAD_FIXTURE", fixtureId: "cache-flush-drill" },
+      { type: "SUBMIT_IMPORT" },
+      { type: "ACCEPT_ALL_PROPOSALS" },
+      { type: "ADVANCE_TO_SCENARIO" },
+      { type: "RUN_REHEARSAL" }
+    );
+    expect(s.stage).toBe("dead-step");
+    expect(s.currentTrace?.outcome).toBe("blocked");
+    const blockedAt = s.currentTrace?.blockedAt ?? null;
+    expect(blockedAt).not.toBeNull();
+    if (blockedAt !== null) {
+      const title = s.history[0]?.steps.find((st) => st.id === blockedAt.stepId)?.title;
+      expect(title).toContain("flush permission");
+      const missingNames = blockedAt.missingDependencies.map((d) => d.name);
+      expect(missingNames).toContain("cache-flush-permission");
+    }
+  });
+});
+
+describe("LOAD_FIXTURE db-failover-drill", () => {
+  it("full path ends completed", () => {
+    const s = dispatch(
+      initialState,
+      { type: "LOAD_FIXTURE", fixtureId: "db-failover-drill" },
+      { type: "SUBMIT_IMPORT" },
+      { type: "ACCEPT_ALL_PROPOSALS" },
+      { type: "ADVANCE_TO_SCENARIO" },
+      { type: "RUN_REHEARSAL" }
+    );
+    expect(s.stage).toBe("rehearsal");
+    expect(s.currentTrace?.outcome).toBe("completed");
+  });
+});
+
+describe("SET_RAW_TEXT normalises line endings", () => {
+  it("converts CRLF to LF", () => {
+    const s = reduce(initialState, { type: "SET_RAW_TEXT", text: "line1\r\nline2\r\n" });
+    expect(s.rawText).toBe("line1\nline2\n");
+  });
+
+  it("converts lone CR to LF", () => {
+    const s = reduce(initialState, { type: "SET_RAW_TEXT", text: "line1\rline2\r" });
+    expect(s.rawText).toBe("line1\nline2\n");
+  });
+
+  it("leaves LF-only text unchanged", () => {
+    const s = reduce(initialState, { type: "SET_RAW_TEXT", text: "line1\nline2\n" });
+    expect(s.rawText).toBe("line1\nline2\n");
+  });
+});
+
+describe("SUBMIT_IMPORT keeps reviewedSteps on same revision", () => {
+  it("re-submitting unchanged text keeps existing reviewedSteps", () => {
+    const s1 = dispatch(
+      initialState,
+      { type: "SET_RAW_TEXT", text: cacheFlushRaw },
+      { type: "SUBMIT_IMPORT" },
+      { type: "ACCEPT_ALL_PROPOSALS" }
+    );
+    const reviewedBefore = s1.reviewedSteps;
+    const s2 = dispatch(s1, { type: "RETURN_TO_IMPORT" }, { type: "SUBMIT_IMPORT" });
+    expect(s2.reviewedSteps).toBe(reviewedBefore);
+  });
+
+  it("submitting changed text replaces reviewedSteps", () => {
+    const s1 = dispatch(
+      initialState,
+      { type: "SET_RAW_TEXT", text: cacheFlushRaw },
+      { type: "SUBMIT_IMPORT" },
+      { type: "ACCEPT_ALL_PROPOSALS" }
+    );
+    const s2 = dispatch(
+      s1,
+      { type: "SET_RAW_TEXT", text: dbFailoverRaw },
+      { type: "SUBMIT_IMPORT" }
+    );
+    expect(s2.reviewedSteps).not.toBe(s1.reviewedSteps);
+    for (const rs of s2.reviewedSteps) {
+      expect(rs.reviewed).toBe(false);
+    }
+  });
+});
+
+describe("RETURN_TO_IMPORT sets viewingRun to null", () => {
+  it("clears viewingRun", () => {
+    const s = { ...initialState, stage: "rehearsal" as const, viewingRun: 1 };
+    const s2 = reduce(s, { type: "RETURN_TO_IMPORT" });
+    expect(s2.viewingRun).toBeNull();
+  });
+});
+
+describe("RETURN_TO_REVIEW sets viewingRun to null", () => {
+  it("clears viewingRun", () => {
+    const s = { ...initialState, stage: "dead-step" as const, viewingRun: 2 };
+    const s2 = reduce(s, { type: "RETURN_TO_REVIEW" });
+    expect(s2.viewingRun).toBeNull();
+  });
+});
+
+describe("SELECT_HISTORY_ENTRY", () => {
+  it("selecting the latest entry sets viewingRun to null", () => {
+    let s = reduce(initialState, { type: "LOAD_FIXTURE", fixtureId: "cache-flush-drill" });
+    s = reduce(s, { type: "SUBMIT_IMPORT" });
+    s = reduce(s, { type: "ACCEPT_ALL_PROPOSALS" });
+    s = reduce(s, { type: "ADVANCE_TO_SCENARIO" });
+    s = reduce(s, { type: "RUN_REHEARSAL" });
+    // Run 1 is the latest. Selecting it should set viewingRun to null.
+    const s2 = reduce(s, { type: "SELECT_HISTORY_ENTRY", runNumber: 1 });
+    expect(s2.viewingRun).toBeNull();
+  });
+
+  it("a run number not in history returns state unchanged", () => {
+    const s = { ...initialState, stage: "rehearsal" as const };
+    const s2 = reduce(s, { type: "SELECT_HISTORY_ENTRY", runNumber: 999 });
+    expect(s2).toBe(s);
+  });
+});
+
+describe("selectViewedEntry", () => {
+  it("returns latest entry when viewingRun is null", () => {
+    let s = reduce(initialState, { type: "LOAD_FIXTURE", fixtureId: "cache-flush-drill" });
+    s = reduce(s, { type: "SUBMIT_IMPORT" });
+    s = reduce(s, { type: "ACCEPT_ALL_PROPOSALS" });
+    s = reduce(s, { type: "ADVANCE_TO_SCENARIO" });
+    s = reduce(s, { type: "RUN_REHEARSAL" });
+    expect(s.viewingRun).toBeNull();
+    const entry = selectViewedEntry(s);
+    expect(entry).not.toBeNull();
+    expect(entry?.runNumber).toBe(1);
+  });
+
+  it("returns the entry matching viewingRun when set", () => {
+    let s = reduce(initialState, { type: "LOAD_FIXTURE", fixtureId: "cache-flush-drill" });
+    s = reduce(s, { type: "SUBMIT_IMPORT" });
+    s = reduce(s, { type: "ACCEPT_ALL_PROPOSALS" });
+    s = reduce(s, { type: "ADVANCE_TO_SCENARIO" });
+    s = reduce(s, { type: "RUN_REHEARSAL" });
+    s = reduce(s, { type: "REPLAY" });
+    // Set viewingRun to 1 (the older run).
+    s = reduce(s, { type: "SELECT_HISTORY_ENTRY", runNumber: 1 });
+    const entry = selectViewedEntry(s);
+    expect(entry?.runNumber).toBe(1);
+  });
+
+  it("returns null when history is empty", () => {
+    expect(selectViewedEntry(initialState)).toBeNull();
+  });
+});
+
+describe("selectRunbookTitle", () => {
+  it("extracts the first H1 heading from rawText", () => {
+    const s = { ...initialState, rawText: "# My Runbook\n\n## Step one\n" };
+    expect(selectRunbookTitle(s)).toBe("My Runbook");
+  });
+
+  it("returns Untitled runbook when no H1 is present", () => {
+    const s = { ...initialState, rawText: "## Step one\n## Step two\n" };
+    expect(selectRunbookTitle(s)).toBe("Untitled runbook");
+  });
+
+  it("returns Untitled runbook for empty text", () => {
+    expect(selectRunbookTitle(initialState)).toBe("Untitled runbook");
+  });
+
+  it("extracts the H1 from the cache-flush fixture", () => {
+    const s = { ...initialState, rawText: cacheFlushRaw };
+    expect(selectRunbookTitle(s)).toBe("Cache Flush Drill");
+  });
+
+  it("extracts the H1 from the db-failover fixture", () => {
+    const s = { ...initialState, rawText: dbFailoverRaw };
+    expect(selectRunbookTitle(s)).toBe("Database Failover Drill");
   });
 });

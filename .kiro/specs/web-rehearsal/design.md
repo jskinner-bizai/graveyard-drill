@@ -34,7 +34,6 @@ apps/web/
       ScenarioStage.tsx
       RehearsalStage.tsx
       DeadStepStage.tsx
-      HistoryStage.tsx
     components/
       LineGutter.tsx        1-based line numbers alongside document text
       TraceList.tsx         renders TraceEntry[] with label badges
@@ -44,6 +43,7 @@ apps/web/
       LanternBadge.tsx      lantern marker + aria-label
       Legend.tsx            four-label legend
       ReportPanel.tsx       export + copy controls
+      RunHistory.tsx        run list used by both result screens
       SceneHeader.tsx       inline SVG graveyard header scene
     styles/
       tokens.css            CSS custom properties: palette, type scale, spacing
@@ -59,7 +59,7 @@ apps/web/
     ScenarioStage.test.tsx
     RehearsalStage.test.tsx
     DeadStepStage.test.tsx
-    HistoryStage.test.tsx
+    App.test.tsx            click-through of the full loop, lantern uniqueness per click
     report.test.ts          exported report equals generateReport for shown trace
     lantern.test.ts         lantern invariant: exactly one action at a time
     properties.test.ts      fast-check: extractor + replay + history invariants
@@ -131,6 +131,7 @@ a run number. When `null`, the UI shows the most recently completed run.
 ```ts
 type Action =
   | { type: "SET_RAW_TEXT"; text: string }
+  | { type: "LOAD_FIXTURE"; fixtureId: "cache-flush-drill" | "db-failover-drill" }
   | { type: "SUBMIT_IMPORT" }                        // triggers parseRunbook
   | { type: "ACCEPT_DEPENDENCY"; stepId: string; dep: Dependency }
   | { type: "REMOVE_DEPENDENCY"; stepId: string; dep: Dependency }
@@ -163,19 +164,66 @@ names that exist in the current map are kept as-is; names that are new start
 unavailable or unconfirmed (value `false`). Names that no longer appear in the new
 parsed steps are removed.
 
+`SET_RAW_TEXT` stores the text with CRLF and lone CR converted to LF before storing.
+This keeps the editor text, the line numbers, and the revision id all consistent.
+
+`LOAD_FIXTURE` takes a `fixtureId` of `"cache-flush-drill"` or `"db-failover-drill"`.
+It sets `rawText` to the fixture text (normalised to LF), sets `scenarioName` to the
+sample scenario name, and seeds `scenarioResources` and `scenarioAssumptions` from the
+sample scenario (available resources and confirmed assumptions are toggled true). This
+lets a fixture rehearsal reach `RUN_REHEARSAL` in one click after `SUBMIT_IMPORT` and
+`ACCEPT_ALL_PROPOSALS`.
+
+`SUBMIT_IMPORT` on a document whose text did not change since the last parse (same
+revision id) keeps the existing `reviewedSteps` instead of discarding the review. This
+lets the user return to import, make no changes, and submit again without losing work.
+
+`RETURN_TO_IMPORT` and `RETURN_TO_REVIEW` both set `viewingRun` back to `null`.
+
 `ACCEPT_ALL_PROPOSALS` accepts every `ProposedDependency` in every `ReviewedStep`,
 adds each to `confirmed`, and sets `reviewed: true` on every step. This is the "three
 clicks" path: load fixture, accept all, run rehearsal.
 
+`ReportMetadata.runbookTitle` is the text of the first level-one heading in the
+document (a line starting with one hash and a space). When no H1 is present it falls
+back to "Untitled runbook". The value is derived by `selectRunbookTitle(state)`, not
+taken from the first step title.
+
 `REPLAY` reruns `RUN_REHEARSAL` using the current `scenarioResources`,
 `scenarioAssumptions`, and `reviewedSteps` without changing any stage or returning to
 review. It is a shortcut available from the rehearsal and dead-step views.
+
+`SELECT_HISTORY_ENTRY` sets `viewingRun` to the given `runNumber`. When the given
+run number is the latest entry's run number, `viewingRun` is set to null (viewing
+the latest is the default state). When the run number is not in history, the action
+is ignored and state is returned unchanged.
+
+The screen shown is determined by the viewed entry's outcome, not by `state.stage`
+alone. When `viewingRun` is non-null and the viewed entry has `outcome: "blocked"`,
+`App.tsx` renders `DeadStepStage`. When the viewed entry has `outcome: "completed"`,
+`App.tsx` renders `RehearsalStage`. This allows navigating history without changing
+the stage field.
+
+Both `RehearsalStage` and `DeadStepStage` render a `RunHistory` component that lists
+all history entries newest-first. Each entry is a button that dispatches
+`SELECT_HISTORY_ENTRY`. The currently viewed entry is marked `aria-current="true"`.
+
+When `state.viewingRun` is non-null, both result screens show a notice paragraph
+(the `VIEWING_RUN_NOTICE` copy string) and a "Back to latest run" button (id
+`back-to-latest`, the `VIEWING_BACK_TO_LATEST` copy string). Clicking it dispatches
+`SELECT_HISTORY_ENTRY` with the latest run number, which the reducer resolves to
+`viewingRun: null`.
+
+The disclaimer (`REHEARSAL_DISCLAIMER`) is rendered once per screen, adjacent to the
+outcome message, in `RehearsalStage`. In `DeadStepStage` it appears once below the
+trace list. It is not rendered inside `ReportPanel`.
 
 ### Selectors (`selectors.ts`)
 
 ```ts
 // Pure functions over SessionState. No side effects.
 
+selectRunbookTitle(state): string            // first H1 heading in rawText, or "Untitled runbook"
 selectReviewedSteps(state): ReviewedStep[]
 selectAllReviewed(state): boolean         // true when every step is reviewed
 selectUnreviewedCount(state): number      // number of steps not yet reviewed
@@ -184,11 +232,16 @@ selectCurrentScenario(state): Scenario
 selectCurrentSteps(state): Step[]         // all reviewed steps as Step[]
 selectCurrentTrace(state): Trace | null
 selectHistory(state): HistoryEntry[]      // newest first
+selectViewedEntry(state): HistoryEntry | null  // entry for viewingRun, or latest, or null
 selectLanternTarget(state): string        // derived, never stored in state
 ```
 
 `selectCurrentSteps` includes only entries where `reviewed === true`, mapping each
 `confirmed` array to `requiredDependencies`.
+
+`selectViewedEntry` returns the entry whose `runNumber` equals `state.viewingRun`, or
+the latest entry when `viewingRun` is null, or null when history is empty. It is used
+by `RehearsalStage` and `DeadStepStage` to retrieve the entry being displayed.
 
 `selectLanternTarget` is the sole source of truth for which element carries the
 lantern. It must never be stored in `SessionState`. Its return value is derived fresh
@@ -206,9 +259,12 @@ sub-state is defined in the table below.
 | review | all steps reviewed | button#advance-to-scenario |
 | scenario | (any) | button#run-rehearsal |
 | rehearsal (completed) | viewing latest run | button#edit-runbook |
-| rehearsal (blocked) | viewing latest run | button#view-dead-step |
 | dead-step | (any) | button#edit-runbook |
 | history (viewing an earlier run) | (any) | button#edit-runbook |
+
+A blocked run always advances directly to the dead-step stage. The rehearsal stage
+only appears when the outcome is `"completed"`. `selectLanternTarget` returns
+`"edit-runbook"` for the rehearsal stage without branching on outcome.
 
 ---
 
@@ -680,9 +736,10 @@ The list is not a table; it is a styled `<ol>` for correct screen reader announc
 
 A `<section>` containing two buttons: "Export report" and "Copy report". Below the
 buttons, a status `<p>` with `role="status"` and `aria-live="polite"` that shows
-"Copied." or "Downloaded." briefly after each action. The disclaimer text from the
-engine report is also shown in a `<blockquote>` near the buttons, always visible,
-so the user sees it before exporting.
+"Copied." or "Downloaded." briefly after each action. The panel does not render the
+disclaimer. Each result screen renders `REHEARSAL_DISCLAIMER` once, next to the
+outcome, so it is always visible before the user exports. The exported report text
+carries its own disclaimer from the engine.
 
 ---
 
@@ -715,11 +772,22 @@ dry: a tired, kind on-call engineer, not a product page.
 | REVIEW_BTN_NEXT | "Start scenario" |
 | REVIEW_UNREVIEWED | "Not yet reviewed." |
 | REVIEW_WAITING_COUNT | "{n} step{s} still waiting." |
+| REVIEW_DEP_NAME_LABEL | "Dependency name" |
+| REVIEW_DEP_NAME_PLACEHOLDER | "dependency-name" |
+| REVIEW_DEP_NEW_NAME_LABEL | "New dependency name" |
+| REVIEW_DEP_KIND_LABEL | "Dependency kind" |
+| REVIEW_DEP_KIND_OPTION_RESOURCE | "resource" |
+| REVIEW_DEP_KIND_OPTION_ASSUMPTION | "assumption" |
+| REVIEW_DEP_KIND_SELECTOR_LABEL | "Kind" |
+| REVIEW_BTN_SAVE | "Save" |
+| REVIEW_BTN_CANCEL | "Cancel" |
+| REVIEW_RENAME_ARIA | "Rename {name}" |
 | SCENARIO_HEADING | "Name the scenario and mark what is available." |
 | SCENARIO_NAME_LABEL | "Scenario name" |
 | SCENARIO_RESOURCES_HEADING | "Resources" |
 | SCENARIO_ASSUMPTIONS_HEADING | "Assumptions" |
 | SCENARIO_BTN_RUN | "Run rehearsal" |
+| SCENARIO_NO_DEPS | "No dependencies declared. All steps have empty dependency lists." |
 | REHEARSAL_HEADING | "Rehearsal trace" |
 | REHEARSAL_COMPLETED | "All steps completed. No missing dependencies found." |
 | REHEARSAL_BLOCKED | "Rehearsal stopped. See the blocked step below." |
@@ -727,12 +795,14 @@ dry: a tired, kind on-call engineer, not a product page.
 | REHEARSAL_HISTORY_HEADING | "Earlier runs" |
 | REHEARSAL_BTN_REPLAY | "Replay" |
 | REHEARSAL_REPLAY_PASS | "Replay passed. No missing dependencies found. A passing rehearsal does not mean production is safe." |
+| REHEARSAL_NO_DATA | "No rehearsal data." |
 | DEAD_HEADING | "This is where it stops." |
-| DEAD_STEP_DETAIL | "Step {title} (lines {start}-{end}) could not proceed. {n} missing {dep}." |
+| DEAD_STEP_DETAIL | "Step {title} (lines {start}-{end}) could not proceed. {n} missing {dependency or dependencies}." |
 | DEAD_MISSING_HEADING | "Missing dependencies" |
 | DEAD_BTN_EDIT_RUNBOOK | "Edit runbook" |
 | DEAD_BTN_EDIT_DEPS | "Edit dependencies" |
 | DEAD_BTN_REPLAY | "Replay" |
+| DEAD_NO_DATA | "No blocked step data." |
 | HISTORY_HEADING | "Run history" |
 | HISTORY_ENTRY | "Run {runNumber}: revision {revisionId}, scenario {scenario}, outcome {outcome}" |
 | HISTORY_CURRENT | "(current)" |
@@ -744,6 +814,21 @@ dry: a tired, kind on-call engineer, not a product page.
 | LANTERN_ARIA | "Next action" |
 | GHOST_ARIA_PREFIX | "Missing dependency:" |
 | FOCUS_SKIP | "Skip to main content" |
+| STAGE_TRAIL_IMPORT | "Import" |
+| STAGE_TRAIL_REVIEW | "Review" |
+| STAGE_TRAIL_SCENARIO | "Scenario" |
+| STAGE_TRAIL_REHEARSE | "Rehearse" |
+| APP_NAV_LABEL | "Stage progress" |
+| APP_REVISION_LABEL | "Revision" |
+| SCENE_PRODUCT_NAME | "Graveyard Drill" |
+| SCENE_TAGLINE | "Find the dead step before the real outage." |
+| NOT_REACHED | "Not reached" |
+| BLOCKED_HERE | "Blocked here." |
+| PASSED | "Passed" |
+| BLOCKED_TRANSITION_TITLE | "Blocked transition" |
+| LINE_GUTTER_ARIA | "Source passage, lines {start} to {end}" |
+| VIEWING_RUN_NOTICE | "Viewing run {n}, an earlier run. The runbook text shown here is the snapshot from that run." |
+| VIEWING_BACK_TO_LATEST | "Back to latest run" |
 
 ---
 
@@ -753,10 +838,13 @@ These are injected into a `role="status"` or `role="alert"` live region.
 
 | Condition | Text |
 |-----------|------|
-| Rehearsal blocked | "Rehearsal blocked at step {title}. {n} missing {dep}." |
+| Rehearsal blocked | "Rehearsal blocked at step {title}. {n} missing {dependency or dependencies}." |
 | Rehearsal completed | "Rehearsal completed. All {n} steps passed." |
 | Report copied | "Report copied to clipboard." |
 | Report downloaded | "Report file downloaded." |
+
+The corresponding copy constants are `ANNOUNCE_BLOCKED`, `ANNOUNCE_COMPLETED`,
+`ANNOUNCE_COPIED`, and `ANNOUNCE_DOWNLOADED`.
 
 ---
 

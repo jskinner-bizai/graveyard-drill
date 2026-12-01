@@ -1,0 +1,13 @@
+/* ThreadLine.css: vertical thread between step markers. */
+
+.thread-line {
+  display: flex;
+  justify-content: center;
+  width: 48px;
+  height: 32px;
+  flex-shrink: 0;
+}
+
+.thread-line__svg {
+  display: block;
+}

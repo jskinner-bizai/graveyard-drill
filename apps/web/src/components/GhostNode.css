@@ -1,0 +1,31 @@
+/* GhostNode.css: missing dependency ghost visual. */
+
+.ghost-node {
+  background: var(--color-ghost-fill);
+  border: 1px dashed var(--color-ghost-border);
+  border-radius: 6px;
+  padding: var(--space-3);
+  color: var(--color-ghost-text);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  animation: ghost-drift 3s ease-in-out infinite alternate;
+  display: inline-block;
+}
+
+@keyframes ghost-drift {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(4px);
+  }
+}
+
+.ghost-node__name {
+  color: var(--color-text-primary);
+}
+
+.ghost-node__kind {
+  color: var(--color-text-secondary);
+  margin-left: var(--space-2);
+}

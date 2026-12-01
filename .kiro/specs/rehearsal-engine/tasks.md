@@ -154,8 +154,10 @@ automatically.
   - P-3 No transition without satisfied deps: every `"Simulated"` entry's step
     has all deps satisfied by the scenario.
   - P-4 Blocked iff blockedAt non-null.
-  - P-5 Prefix preservation: entries before the first `"Unresolved"` are
-    identical to what a rehearsal of only the pre-block steps would produce.
+  - P-5 Prefix preservation: entries belonging to steps before the blocked step
+    are identical to the entries of a rehearsal of only those steps. The blocked
+    step may contribute Observed or Assumed entries before its first
+    `"Unresolved"` entry.
   - P-6 RevisionId stability: same text, same id.
   - P-7 RevisionId sensitivity: distinct texts, distinct ids.
   - P-8 Step id = `"step-" + startLine`.

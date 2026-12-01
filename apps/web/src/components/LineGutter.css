@@ -1,0 +1,45 @@
+/* LineGutter.css: document text with line numbers. */
+
+.line-gutter {
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  overflow-x: auto;
+}
+
+.line-gutter__highlight-region {
+  background: transparent;
+  display: contents;
+}
+
+.line-gutter__row {
+  display: flex;
+  align-items: flex-start;
+}
+
+.line-gutter__number {
+  width: 48px;
+  min-width: 48px;
+  color: var(--color-text-secondary);
+  user-select: none;
+  text-align: right;
+  padding-right: var(--space-3);
+  flex-shrink: 0;
+}
+
+.line-gutter__content {
+  flex: 1;
+  white-space: pre-wrap;
+  word-break: break-all;
+  color: var(--color-text-primary);
+}
+
+.line-gutter__row--highlighted {
+  background: rgba(196, 111, 111, 0.15);
+}
+
+.line-gutter__row--highlighted .line-gutter__number {
+  color: var(--color-unresolved);
+}

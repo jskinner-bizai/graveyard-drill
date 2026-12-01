@@ -1,4 +1,4 @@
-// extractor.test.ts -- unit and property tests for extractDependencies.
+// extractor.test.ts: unit and property tests for extractDependencies.
 
 import { describe, it, expect } from "vitest";
 import * as fc from "fast-check";

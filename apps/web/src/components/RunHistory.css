@@ -1,0 +1,37 @@
+/* RunHistory.css: earlier run list shown on rehearsal and dead-step stages. */
+
+.run-history {
+  margin-top: var(--space-6);
+}
+
+.run-history__heading {
+  font-family: var(--font-heading);
+  font-size: var(--text-base);
+  color: var(--color-text-secondary);
+  margin-bottom: var(--space-3);
+}
+
+.run-history__list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.run-history__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.run-history__item--viewing .btn {
+  border-color: var(--color-lantern);
+  color: var(--color-lantern);
+}
+
+.run-history__tag {
+  font-size: var(--text-sm);
+  color: var(--color-text-dim);
+}

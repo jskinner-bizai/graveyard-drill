@@ -1,4 +1,4 @@
-// properties.test.ts -- fast-check property tests PW-1 through PW-5.
+// properties.test.ts: fast-check property tests PW-1 through PW-5.
 // No DOM. Pure logic.
 
 import { describe, it } from "vitest";
@@ -6,7 +6,8 @@ import * as fc from "fast-check";
 import { extractDependencies } from "../src/extractor/dependencyExtractor.js";
 import { initialState, reduce } from "../src/session/reducer.js";
 import { selectLanternTarget } from "../src/session/selectors.js";
-import { generateReport, parseRunbook } from "@graveyard-drill/engine";
+import { buildReportText } from "../src/report.js";
+import { parseRunbook } from "@graveyard-drill/engine";
 import type {
   BlockedAt,
   Dependency,
@@ -22,7 +23,6 @@ import type {
 } from "@graveyard-drill/engine";
 import type { Action, HistoryEntry, ReviewedStep, SessionState, Stage } from "../src/session/types.js";
 
-// ---------------------------------------------------------------------------
 // Arbitraries
 // ---------------------------------------------------------------------------
 
@@ -241,6 +241,10 @@ function arbAction(): fc.Arbitrary<Action> {
     fc.constant({ type: "REPLAY" } as Action),
     fc.constant({ type: "RETURN_TO_IMPORT" } as Action),
     fc.constant({ type: "RETURN_TO_REVIEW" } as Action),
+    fc.constantFrom(
+      { type: "LOAD_FIXTURE", fixtureId: "cache-flush-drill" } as Action,
+      { type: "LOAD_FIXTURE", fixtureId: "db-failover-drill" } as Action
+    ),
     fc.string({ minLength: 1, maxLength: 20 }).map(
       (text): Action => ({ type: "SET_RAW_TEXT", text })
     ),
@@ -290,9 +294,7 @@ function deepEqual(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-// ---------------------------------------------------------------------------
 // PW-1: Extractor name containment (second independent property)
-// ---------------------------------------------------------------------------
 
 describe("PW-1 (independent) Extractor name containment", () => {
   it("every extracted name is a substring of step.bodyText", () => {
@@ -306,9 +308,7 @@ describe("PW-1 (independent) Extractor name containment", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // PW-2: History immutability
-// ---------------------------------------------------------------------------
 
 describe("PW-2 History immutability", () => {
   it("existing history entries are unchanged after any action, list never shorter", () => {
@@ -329,9 +329,7 @@ describe("PW-2 History immutability", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // PW-3: History revision binding
-// ---------------------------------------------------------------------------
 
 describe("PW-3 History revision binding", () => {
   it("entry.trace.revisionId === entry.revisionId === parseRunbook(entry.rawText).revisionId", () => {
@@ -361,24 +359,20 @@ describe("PW-3 History revision binding", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // PW-4: Report equality
-// ---------------------------------------------------------------------------
 
 describe("PW-4 Report equality", () => {
-  it("generateReport returns the same string on two calls with equal arguments", () => {
+  it("buildReportText returns the same string on two calls with equal entry", () => {
     fc.assert(
-      fc.property(arbTrace(), arbReportMetadata(), (trace, meta) => {
-        return generateReport(trace, meta) === generateReport(trace, meta);
+      fc.property(arbHistoryEntry(), (entry) => {
+        return buildReportText(entry) === buildReportText(entry);
       }),
       { numRuns: 200 }
     );
   });
 });
 
-// ---------------------------------------------------------------------------
 // PW-5: Lantern uniqueness (non-empty target string for every stage/sub-state)
-// ---------------------------------------------------------------------------
 
 describe("PW-5 Lantern target is non-empty for every stage and sub-state", () => {
   // Enumerate all rows from the lantern table in design.md.

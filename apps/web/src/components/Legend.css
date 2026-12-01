@@ -1,0 +1,40 @@
+/* Legend.css: four-label trace legend. */
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+}
+
+.legend__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.legend__swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.legend__swatch--observed {
+  background: var(--color-observed);
+}
+
+.legend__swatch--assumed {
+  background: var(--color-assumed);
+}
+
+.legend__swatch--simulated {
+  background: var(--color-simulated);
+}
+
+.legend__swatch--unresolved {
+  background: var(--color-unresolved);
+}

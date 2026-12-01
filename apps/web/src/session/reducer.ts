@@ -4,8 +4,14 @@
 import { parseRunbook, runRehearsal } from "@graveyard-drill/engine";
 import type { Dependency, ParsedStep, ReportMetadata, Scenario, Step, Trace } from "@graveyard-drill/engine";
 import { extractDependencies } from "../extractor/dependencyExtractor.js";
+import {
+  cacheFlushRaw,
+  dbFailoverRaw,
+  CACHE_FLUSH_SCENARIO,
+  DB_FAILOVER_SCENARIO,
+} from "../fixtures.js";
 import type { Action, HistoryEntry, ReviewedStep, SessionState } from "./types.js";
-import { selectCurrentScenario, selectCurrentSteps } from "./selectors.js";
+import { selectCurrentScenario, selectCurrentSteps, selectRunbookTitle } from "./selectors.js";
 
 export const initialState: SessionState = {
   stage: "import",
@@ -20,6 +26,12 @@ export const initialState: SessionState = {
   history: [],
   viewingRun: null,
 };
+
+// Normalise line endings so the editor, line numbers, and revision id all
+// describe the same text. CRLF and lone CR become LF.
+function normalizeLineEndings(text: string): string {
+  return text.replace(/\r\n|\r/g, "\n");
+}
 
 // Build a ReviewedStep from a ParsedStep.
 function buildReviewedStep(parsed: ParsedStep): ReviewedStep {
@@ -53,11 +65,9 @@ function buildHistoryEntry(
   trace: Trace
 ): HistoryEntry {
   const revisionId = state.parsed !== null ? state.parsed.revisionId : "";
+  const runbookTitle = selectRunbookTitle(state);
   const meta: ReportMetadata = {
-    runbookTitle:
-      state.parsed !== null
-        ? (state.parsed.steps[0]?.title ?? "Untitled")
-        : "Untitled",
+    runbookTitle,
     scenarioName: scenario.name,
     totalSteps: steps.length,
   };
@@ -72,10 +82,39 @@ function buildHistoryEntry(
   };
 }
 
+// Seed scenario toggle maps from fixture sample scenario.
+function seedTogglesFromScenario(
+  scenario: Scenario
+): { scenarioResources: Record<string, boolean>; scenarioAssumptions: Record<string, boolean> } {
+  const scenarioResources: Record<string, boolean> = {};
+  const scenarioAssumptions: Record<string, boolean> = {};
+  for (const name of scenario.availableResources) {
+    scenarioResources[name] = true;
+  }
+  for (const name of scenario.confirmedAssumptions) {
+    scenarioAssumptions[name] = true;
+  }
+  return { scenarioResources, scenarioAssumptions };
+}
+
 export function reduce(state: SessionState, action: Action): SessionState {
   switch (action.type) {
     case "SET_RAW_TEXT": {
-      return { ...state, rawText: action.text };
+      return { ...state, rawText: normalizeLineEndings(action.text) };
+    }
+
+    case "LOAD_FIXTURE": {
+      const isCache = action.fixtureId === "cache-flush-drill";
+      const rawText = normalizeLineEndings(isCache ? cacheFlushRaw : dbFailoverRaw);
+      const scenario = isCache ? CACHE_FLUSH_SCENARIO : DB_FAILOVER_SCENARIO;
+      const { scenarioResources, scenarioAssumptions } = seedTogglesFromScenario(scenario);
+      return {
+        ...state,
+        rawText,
+        scenarioName: scenario.name,
+        scenarioResources,
+        scenarioAssumptions,
+      };
     }
 
     case "SUBMIT_IMPORT": {
@@ -83,12 +122,20 @@ export function reduce(state: SessionState, action: Action): SessionState {
         return state;
       }
       const parsed = parseRunbook(state.rawText);
-      const reviewedSteps = parsed.steps.map(buildReviewedStep);
 
-      // Collect all dep names after building reviewed steps from proposals
-      // (proposals not yet confirmed, but we seed the maps from confirmed once accepted)
-      // On SUBMIT_IMPORT, seed from new proposals; maps will be updated on ACCEPT_ALL_PROPOSALS too.
-      // For the resource/assumption maps: keep existing toggles for names still present.
+      // If the revision id has not changed, keep the existing reviewedSteps.
+      let reviewedSteps: ReviewedStep[];
+      if (
+        state.parsed !== null &&
+        state.parsed.revisionId === parsed.revisionId &&
+        state.reviewedSteps.length > 0
+      ) {
+        reviewedSteps = state.reviewedSteps;
+      } else {
+        reviewedSteps = parsed.steps.map(buildReviewedStep);
+      }
+
+      // Collect dep names from both proposals and confirmed for toggle map seeding.
       const allResourceNames = collectNamesFromProposalsAndConfirmed(reviewedSteps, "resource");
       const allAssumptionNames = collectNamesFromProposalsAndConfirmed(reviewedSteps, "assumption");
 
@@ -248,6 +295,15 @@ export function reduce(state: SessionState, action: Action): SessionState {
     }
 
     case "SELECT_HISTORY_ENTRY": {
+      // A run number that is not in history returns state unchanged.
+      const exists = state.history.some((e) => e.runNumber === action.runNumber);
+      if (!exists) return state;
+      // Selecting the latest entry is equivalent to viewing the latest run.
+      const latestEntry = state.history[state.history.length - 1];
+      const latestRunNumber = latestEntry !== undefined ? latestEntry.runNumber : null;
+      if (latestRunNumber !== null && action.runNumber === latestRunNumber) {
+        return { ...state, viewingRun: null };
+      }
       return { ...state, viewingRun: action.runNumber };
     }
 
@@ -255,6 +311,7 @@ export function reduce(state: SessionState, action: Action): SessionState {
       return {
         ...state,
         stage: "import",
+        viewingRun: null,
       };
     }
 
@@ -262,6 +319,7 @@ export function reduce(state: SessionState, action: Action): SessionState {
       return {
         ...state,
         stage: "review",
+        viewingRun: null,
       };
     }
 
@@ -293,4 +351,3 @@ function collectNamesFromProposalsAndConfirmed(
   }
   return Array.from(seen);
 }
-

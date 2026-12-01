@@ -1,0 +1,63 @@
+import { useState } from "react";
+import "./ReportPanel.css";
+import {
+  REPORT_BTN_COPY,
+  REPORT_BTN_EXPORT,
+  REPORT_STATUS_COPIED,
+  REPORT_STATUS_DOWNLOADED,
+} from "../copy.js";
+import { buildReportText, reportFileName } from "../report.js";
+import type { HistoryEntry } from "../session/types.js";
+
+interface ReportPanelProps {
+  entry: HistoryEntry;
+  onAnnounce: (msg: string) => void;
+}
+
+export function ReportPanel({ entry, onAnnounce }: ReportPanelProps): JSX.Element {
+  const [status, setStatus] = useState("");
+
+  function showStatus(msg: string): void {
+    setStatus(msg);
+    setTimeout(() => {
+      setStatus("");
+    }, 3000);
+  }
+
+  function handleExport(): void {
+    const text = buildReportText(entry);
+    const blob = new Blob([text], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = reportFileName(entry);
+    anchor.click();
+    URL.revokeObjectURL(url);
+    showStatus(REPORT_STATUS_DOWNLOADED);
+    onAnnounce(REPORT_STATUS_DOWNLOADED);
+  }
+
+  function handleCopy(): void {
+    const text = buildReportText(entry);
+    void navigator.clipboard.writeText(text).then(() => {
+      showStatus(REPORT_STATUS_COPIED);
+      onAnnounce(REPORT_STATUS_COPIED);
+    });
+  }
+
+  return (
+    <section className="report-panel">
+      <div className="report-panel__actions">
+        <button type="button" className="btn" onClick={handleExport}>
+          {REPORT_BTN_EXPORT}
+        </button>
+        <button type="button" className="btn" onClick={handleCopy}>
+          {REPORT_BTN_COPY}
+        </button>
+      </div>
+      <p className="report-panel__status" role="status" aria-live="polite">
+        {status}
+      </p>
+    </section>
+  );
+}

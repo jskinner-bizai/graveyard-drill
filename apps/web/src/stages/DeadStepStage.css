@@ -1,0 +1,55 @@
+/* DeadStepStage.css */
+
+.dead-step-stage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.dead-step-stage__detail {
+  background: var(--color-surface);
+  border: 1px solid var(--color-unresolved);
+  border-radius: 6px;
+  padding: var(--space-4);
+}
+
+.dead-step-stage__step-title {
+  font-family: var(--font-heading);
+  font-size: var(--text-lg);
+  color: var(--color-text-primary);
+  margin-bottom: var(--space-2);
+}
+
+.dead-step-stage__step-info {
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+  margin-bottom: var(--space-4);
+  font-family: var(--font-mono);
+}
+
+.dead-step-stage__source {
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  padding: var(--space-3);
+  overflow-x: auto;
+}
+
+.dead-step-stage__missing-heading {
+  font-family: var(--font-heading);
+  font-size: var(--text-lg);
+  color: var(--color-text-primary);
+  margin-bottom: var(--space-3);
+}
+
+.dead-step-stage__ghost-list {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.dead-step-stage__actions {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}

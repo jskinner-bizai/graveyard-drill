@@ -1,0 +1,69 @@
+/* TraceList.css: ordered list of trace entries with label badges. */
+
+.trace-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.trace-list__item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  font-size: var(--text-base);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface);
+  border-radius: 4px;
+}
+
+.trace-list__item--not-reached {
+  opacity: 0.45;
+}
+
+.trace-list__badge {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  padding: 0 var(--space-2);
+  border-radius: 3px;
+  flex-shrink: 0;
+  line-height: 1.6;
+}
+
+.trace-list__badge[data-label="Observed"] {
+  color: var(--color-observed);
+  background: rgba(106, 176, 216, 0.12);
+}
+
+.trace-list__badge[data-label="Assumed"] {
+  color: var(--color-assumed);
+  background: rgba(167, 139, 212, 0.12);
+}
+
+.trace-list__badge[data-label="Simulated"] {
+  color: var(--color-simulated);
+  background: rgba(124, 191, 142, 0.12);
+}
+
+.trace-list__badge[data-label="Unresolved"] {
+  color: var(--color-unresolved);
+  background: rgba(196, 111, 111, 0.12);
+}
+
+.trace-list__title {
+  flex: 1;
+  color: var(--color-text-primary);
+}
+
+.trace-list__dep {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.trace-list__not-reached-label {
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}

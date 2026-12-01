@@ -211,9 +211,18 @@ describe("P-4 Blocked outcome iff blockedAt non-null", () => {
 });
 
 // ── P-5 Prefix preservation on block ─────────────────────────────────────────
+//
+// The blocked step itself may emit Observed or Assumed entries for its satisfied
+// dependencies before its Unresolved entries. So "entries before the first
+// Unresolved" can include entries from the blocked step itself, while a rehearsal
+// of only the pre-block steps has no entries for that step at all.
+//
+// The correct invariant is: entries whose stepId belongs to a step that comes
+// BEFORE the blocked step are identical to those produced by rehearsing only
+// those earlier steps.
 
 describe("P-5 Prefix preservation on block", () => {
-  it("entries before first Unresolved equal those of a rehearsal of only pre-block steps", () => {
+  it("entries for steps before the blocked step equal those of a rehearsal of only those steps", () => {
     fc.assert(
       fc.property(
         arbSteps,
@@ -226,18 +235,25 @@ describe("P-5 Prefix preservation on block", () => {
             return; // only relevant for blocked traces
           }
 
-          const firstUnresolvedIdx = trace.entries.findIndex(
-            (e) => e.label === "Unresolved",
-          );
-          const prefix = trace.entries.slice(0, firstUnresolvedIdx);
-
-          // Run rehearsal on only the steps before the blocked one
           const blockedStepId = trace.blockedAt.stepId;
           const blockedStepIdx = steps.findIndex((s) => s.id === blockedStepId);
+          if (blockedStepIdx < 0) return;
+
+          // Collect IDs of steps that come strictly before the blocked step.
+          const preBlockIds = new Set(
+            steps.slice(0, blockedStepIdx).map((s) => s.id),
+          );
+
+          // Entries in the full trace whose stepId is a pre-block step.
+          const preBlockEntriesFromFull = trace.entries.filter((e) =>
+            preBlockIds.has(e.stepId),
+          );
+
+          // Rehearsal of only the steps before the blocked one.
           const preBlockSteps = steps.slice(0, blockedStepIdx);
           const preBlockTrace = runRehearsal(preBlockSteps, scenario, rid);
 
-          expect(prefix).toEqual(preBlockTrace.entries);
+          expect(preBlockEntriesFromFull).toEqual(preBlockTrace.entries);
         },
       ),
       { numRuns: 100 },

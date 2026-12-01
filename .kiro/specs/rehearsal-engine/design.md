@@ -345,10 +345,15 @@ for all trace . (trace.outcome === "blocked") iff (trace.blockedAt !== null)
 
 ### P-5 Prefix preservation on block
 
-When the outcome is `"blocked"`, the entries that appear before the first
-`"Unresolved"` entry are identical to those that would appear if the blocked step
-were removed from the step list and rehearsal continued (i.e., earlier steps'
-entries are unaffected).
+When the outcome is `"blocked"`, the entries that belong to steps that come
+strictly before the blocked step are identical to those that would appear if the
+rehearsal ran on only those earlier steps.
+
+Note: the blocked step itself may emit `Observed` or `Assumed` entries for its
+satisfied dependencies before the first `Unresolved` entry. Those entries carry
+the blocked step's `stepId` and are therefore not part of the prefix being
+compared. The comparison is made on entries filtered by `stepId`, not by position
+in the entry list relative to the first `Unresolved` entry.
 
 ### P-6 Revision id stability
 

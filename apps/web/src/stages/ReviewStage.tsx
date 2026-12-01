@@ -1,0 +1,282 @@
+import { useState } from "react";
+import "./ReviewStage.css";
+import { LanternBadge } from "../components/LanternBadge.js";
+import {
+  REVIEW_HEADING,
+  REVIEW_STEP_LABEL,
+  REVIEW_PROPOSED,
+  REVIEW_CONFIRMED,
+  REVIEW_BTN_ACCEPT,
+  REVIEW_BTN_REMOVE,
+  REVIEW_BTN_RENAME,
+  REVIEW_BTN_ADD,
+  REVIEW_BTN_MARK_DONE,
+  REVIEW_BTN_ACCEPT_ALL,
+  REVIEW_BTN_NEXT,
+  REVIEW_UNREVIEWED,
+  REVIEW_WAITING_COUNT,
+  REVIEW_DEP_NAME_LABEL,
+  REVIEW_DEP_NAME_PLACEHOLDER,
+  REVIEW_DEP_NEW_NAME_LABEL,
+  REVIEW_DEP_KIND_LABEL,
+  REVIEW_DEP_KIND_OPTION_RESOURCE,
+  REVIEW_DEP_KIND_OPTION_ASSUMPTION,
+  REVIEW_DEP_KIND_SELECTOR_LABEL,
+  REVIEW_BTN_SAVE,
+  REVIEW_BTN_CANCEL,
+  REVIEW_RENAME_ARIA,
+} from "../copy.js";
+import {
+  selectAllReviewed,
+  selectLanternTarget,
+  selectUnreviewedCount,
+} from "../session/selectors.js";
+import type { Action, Dependency, ReviewedStep, SessionState } from "../session/types.js";
+
+interface ReviewStageProps {
+  dispatch: (a: Action) => void;
+  state: SessionState;
+}
+
+interface StepCardProps {
+  rs: ReviewedStep;
+  index: number;
+  dispatch: (a: Action) => void;
+}
+
+function StepCard({ rs, index, dispatch }: StepCardProps): JSX.Element {
+  const [renamingIdx, setRenamingIdx] = useState<number | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [addName, setAddName] = useState("");
+  const [addKind, setAddKind] = useState<"resource" | "assumption">("resource");
+
+  const stepId = rs.parsed.id;
+
+  function handleAcceptProposal(dep: Dependency): void {
+    dispatch({ type: "ACCEPT_DEPENDENCY", stepId, dep });
+  }
+
+  function handleRemoveConfirmed(dep: Dependency): void {
+    dispatch({ type: "REMOVE_DEPENDENCY", stepId, dep });
+  }
+
+  function handleStartRename(idx: number, currentName: string): void {
+    setRenamingIdx(idx);
+    setRenameValue(currentName);
+  }
+
+  function handleConfirmRename(idx: number): void {
+    const dep = rs.confirmed[idx];
+    if (dep === undefined) return;
+    if (renameValue.trim().length === 0) {
+      setRenamingIdx(null);
+      return;
+    }
+    dispatch({
+      type: "RENAME_DEPENDENCY",
+      stepId,
+      oldName: dep.name,
+      newDep: { name: renameValue.trim(), kind: dep.kind },
+    });
+    setRenamingIdx(null);
+  }
+
+  function handleAdd(): void {
+    if (addName.trim().length === 0) return;
+    dispatch({ type: "ADD_DEPENDENCY", stepId, dep: { name: addName.trim(), kind: addKind } });
+    setAddName("");
+  }
+
+  function handleMarkReviewed(): void {
+    dispatch({ type: "MARK_STEP_REVIEWED", stepId });
+  }
+
+  const src = rs.parsed.sourceLines;
+  const label = REVIEW_STEP_LABEL(index + 1, rs.parsed.title, src.startLine, src.endLine);
+
+  return (
+    <div className="review-step">
+      <h3 className="review-step__header">{label}</h3>
+
+      {rs.reviewed ? (
+        <p className="review-step__status">{REVIEW_CONFIRMED}</p>
+      ) : (
+        <p className="review-step__status review-step__status--unreviewed">{REVIEW_UNREVIEWED}</p>
+      )}
+
+      {rs.proposals.length > 0 && (
+        <div className="review-step__deps">
+          <strong className="review-step__proposal-label">{REVIEW_PROPOSED}</strong>
+          {rs.proposals.map((p, pi) => {
+            const isAlreadyConfirmed = rs.confirmed.some(
+              (d) => d.name === p.name && d.kind === p.kind
+            );
+            if (isAlreadyConfirmed) return null;
+            return (
+              <div key={pi} className="review-step__dep-row">
+                <span className="review-step__dep-name">{p.name}</span>
+                <span className="review-step__dep-kind">({p.kind})</span>
+                <span className="review-step__dep-line">line {String(p.sourceLine)}</span>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => handleAcceptProposal({ name: p.name, kind: p.kind })}
+                >
+                  {REVIEW_BTN_ACCEPT}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {rs.confirmed.length > 0 && (
+        <div className="review-step__deps">
+          <strong className="review-step__confirmed-label">{REVIEW_CONFIRMED}</strong>
+          {rs.confirmed.map((d, di) => (
+            <div key={di} className="review-step__dep-row">
+              {renamingIdx === di ? (
+                <span className="review-step__rename-form">
+                  <input
+                    type="text"
+                    value={renameValue}
+                    onChange={(e) => setRenameValue(e.target.value)}
+                    aria-label={REVIEW_RENAME_ARIA(d.name)}
+                  />
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => handleConfirmRename(di)}
+                  >
+                    {REVIEW_BTN_SAVE}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => setRenamingIdx(null)}
+                  >
+                    {REVIEW_BTN_CANCEL}
+                  </button>
+                </span>
+              ) : (
+                <>
+                  <span className="review-step__dep-name">{d.name}</span>
+                  <span className="review-step__dep-kind">({d.kind})</span>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => handleRemoveConfirmed(d)}
+                  >
+                    {REVIEW_BTN_REMOVE}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => handleStartRename(di, d.name)}
+                  >
+                    {REVIEW_BTN_RENAME}
+                  </button>
+                </>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="review-step__add-form">
+        <label>
+          <span className="sr-only">{REVIEW_DEP_NAME_LABEL}</span>
+          <input
+            type="text"
+            value={addName}
+            onChange={(e) => setAddName(e.target.value)}
+            placeholder={REVIEW_DEP_NAME_PLACEHOLDER}
+            aria-label={REVIEW_DEP_NEW_NAME_LABEL}
+          />
+        </label>
+        <label>
+          <span className="sr-only">{REVIEW_DEP_KIND_SELECTOR_LABEL}</span>
+          <select
+            value={addKind}
+            onChange={(e) => setAddKind(e.target.value as "resource" | "assumption")}
+            aria-label={REVIEW_DEP_KIND_LABEL}
+          >
+            <option value={REVIEW_DEP_KIND_OPTION_RESOURCE}>{REVIEW_DEP_KIND_OPTION_RESOURCE}</option>
+            <option value={REVIEW_DEP_KIND_OPTION_ASSUMPTION}>{REVIEW_DEP_KIND_OPTION_ASSUMPTION}</option>
+          </select>
+        </label>
+        <button type="button" className="btn" onClick={handleAdd}>
+          {REVIEW_BTN_ADD}
+        </button>
+      </div>
+
+      <div className="review-step__actions">
+        {!rs.reviewed && (
+          <button type="button" className="btn" onClick={handleMarkReviewed}>
+            {REVIEW_BTN_MARK_DONE}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function ReviewStage({ dispatch, state }: ReviewStageProps): JSX.Element {
+  const allReviewed = selectAllReviewed(state);
+  const unreviewedCount = selectUnreviewedCount(state);
+  const lanternTarget = selectLanternTarget(state);
+
+  function handleAcceptAll(): void {
+    dispatch({ type: "ACCEPT_ALL_PROPOSALS" });
+  }
+
+  function handleAdvance(): void {
+    dispatch({ type: "ADVANCE_TO_SCENARIO" });
+  }
+
+  return (
+    <div className="review-stage">
+      <h2 className="stage-heading">{REVIEW_HEADING}</h2>
+
+      {!allReviewed && (
+        <p className="review-stage__summary">{REVIEW_WAITING_COUNT(unreviewedCount)}</p>
+      )}
+
+      <div className="review-stage__actions">
+        <button
+          id="accept-all-proposals"
+          type="button"
+          className="btn"
+          onClick={handleAcceptAll}
+          data-lantern={lanternTarget === "accept-all-proposals" ? "true" : undefined}
+        >
+          {lanternTarget === "accept-all-proposals" ? (
+            <LanternBadge>{REVIEW_BTN_ACCEPT_ALL}</LanternBadge>
+          ) : (
+            REVIEW_BTN_ACCEPT_ALL
+          )}
+        </button>
+        <button
+          id="advance-to-scenario"
+          type="button"
+          className="btn btn--primary"
+          onClick={handleAdvance}
+          disabled={!allReviewed}
+          data-lantern={lanternTarget === "advance-to-scenario" ? "true" : undefined}
+        >
+          {lanternTarget === "advance-to-scenario" ? (
+            <LanternBadge>{REVIEW_BTN_NEXT}</LanternBadge>
+          ) : (
+            REVIEW_BTN_NEXT
+          )}
+        </button>
+      </div>
+
+      <div className="review-steps">
+        {state.reviewedSteps.map((rs, i) => (
+          <StepCard key={rs.parsed.id} rs={rs} index={i} dispatch={dispatch} />
+        ))}
+      </div>
+    </div>
+  );
+}

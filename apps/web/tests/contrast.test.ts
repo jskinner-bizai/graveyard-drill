@@ -1,4 +1,4 @@
-// contrast.test.ts -- WCAG 2.1 contrast ratio assertions against PALETTE_PAIRS.
+// contrast.test.ts: WCAG 2.1 contrast ratio assertions against PALETTE_PAIRS.
 // No DOM dependency. Pure numeric test.
 
 import { describe, it, expect } from "vitest";
