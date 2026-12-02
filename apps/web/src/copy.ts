@@ -68,6 +68,16 @@ export function REVIEW_UNCLOSED_FENCE(line: number): string {
   return `A code fence opened on line ${String(line)} and was never closed. Everything from line ${String(line)} to the end was read as code, so steps and Required lines there were not read.`;
 }
 
+// Shown above the step list for a Required line before the first step (US-W2.2b).
+export function REVIEW_BEFORE_FIRST_STEP_REQUIRED(line: number): string {
+  return `Line ${String(line)} has Required: but comes before the first step, so it belongs to no step and nothing was proposed from it. Move it under the heading or list item of the step that needs it.`;
+}
+
+// Shown above the step list for a Required line inside a code fence (US-W2.2b).
+export function REVIEW_FENCED_REQUIRED(line: number, openedAt: number): string {
+  return `Line ${String(line)} has Required: but is inside the code fence opened on line ${String(openedAt)}, so it was read as code and nothing was proposed from it. If it is a real requirement, move it out of the fence.`;
+}
+
 // Heading above the full numbered runbook text on the review screen and on an earlier run.
 export const SOURCE_DOCUMENT_HEADING = "Runbook text";
 

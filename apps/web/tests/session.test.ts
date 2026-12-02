@@ -13,6 +13,8 @@ import {
   selectViewedEntry,
 } from "../src/session/selectors.js";
 import type { Action, HistoryEntry, SessionState } from "../src/session/types.js";
+import type { Scenario } from "@graveyard-drill/engine";
+import { getToggle } from "../src/session/toggles.js";
 import {
   cacheFlushRaw,
   dbFailoverRaw,
@@ -33,6 +35,22 @@ function stateAfterImport(): SessionState {
     { type: "SET_RAW_TEXT", text: cacheFlushRaw },
     { type: "SUBMIT_IMPORT" }
   );
+}
+
+// Helper, changed in T-W26 (U7): a toggle changes something only on the scenario stage,
+// so the sample ticks are made after ADVANCE_TO_SCENARIO. That action already applies the
+// sample of an unchanged fixture text (US-W3.4), so only a name that is not ticked yet is
+// clicked. The tests that used this pattern toggled on the review stage before.
+function tickSample(state: SessionState, sample: Scenario): SessionState {
+  let s = reduce(state, { type: "ADVANCE_TO_SCENARIO" });
+  s = reduce(s, { type: "SET_SCENARIO_NAME", name: sample.name });
+  for (const r of sample.availableResources) {
+    if (!getToggle(s.scenarioResources, r)) s = reduce(s, { type: "TOGGLE_RESOURCE", name: r });
+  }
+  for (const a of sample.confirmedAssumptions) {
+    if (!getToggle(s.scenarioAssumptions, a)) s = reduce(s, { type: "TOGGLE_ASSUMPTION", name: a });
+  }
+  return s;
 }
 
 describe("SUBMIT_IMPORT", () => {
@@ -120,13 +138,7 @@ describe("RUN_REHEARSAL - all deps satisfied", () => {
       { type: "SUBMIT_IMPORT" },
       { type: "ACCEPT_ALL_PROPOSALS" }
     );
-    s = reduce(s, { type: "SET_SCENARIO_NAME", name: DB_FAILOVER_SCENARIO.name });
-    for (const r of DB_FAILOVER_SCENARIO.availableResources) {
-      s = reduce(s, { type: "TOGGLE_RESOURCE", name: r });
-    }
-    for (const a of DB_FAILOVER_SCENARIO.confirmedAssumptions) {
-      s = reduce(s, { type: "TOGGLE_ASSUMPTION", name: a });
-    }
+    s = tickSample(s, DB_FAILOVER_SCENARIO);
     return reduce(s, { type: "RUN_REHEARSAL" });
   }
 
@@ -161,13 +173,7 @@ describe("RUN_REHEARSAL - missing dep", () => {
       { type: "SUBMIT_IMPORT" },
       { type: "ACCEPT_ALL_PROPOSALS" }
     );
-    s = reduce(s, { type: "SET_SCENARIO_NAME", name: CACHE_FLUSH_SCENARIO.name });
-    for (const r of CACHE_FLUSH_SCENARIO.availableResources) {
-      s = reduce(s, { type: "TOGGLE_RESOURCE", name: r });
-    }
-    for (const a of CACHE_FLUSH_SCENARIO.confirmedAssumptions) {
-      s = reduce(s, { type: "TOGGLE_ASSUMPTION", name: a });
-    }
+    s = tickSample(s, CACHE_FLUSH_SCENARIO);
     return reduce(s, { type: "RUN_REHEARSAL" });
   }
 
@@ -195,13 +201,7 @@ describe("Two RUN_REHEARSAL calls produce two history entries", () => {
       { type: "SUBMIT_IMPORT" },
       { type: "ACCEPT_ALL_PROPOSALS" }
     );
-    s = reduce(s, { type: "SET_SCENARIO_NAME", name: CACHE_FLUSH_SCENARIO.name });
-    for (const r of CACHE_FLUSH_SCENARIO.availableResources) {
-      s = reduce(s, { type: "TOGGLE_RESOURCE", name: r });
-    }
-    for (const a of CACHE_FLUSH_SCENARIO.confirmedAssumptions) {
-      s = reduce(s, { type: "TOGGLE_ASSUMPTION", name: a });
-    }
+    s = tickSample(s, CACHE_FLUSH_SCENARIO);
 
     const s1 = reduce(s, { type: "RUN_REHEARSAL" });
     const firstEntry = s1.history[0];
@@ -224,13 +224,7 @@ describe("REPLAY", () => {
       { type: "SUBMIT_IMPORT" },
       { type: "ACCEPT_ALL_PROPOSALS" }
     );
-    s = reduce(s, { type: "SET_SCENARIO_NAME", name: CACHE_FLUSH_SCENARIO.name });
-    for (const r of CACHE_FLUSH_SCENARIO.availableResources) {
-      s = reduce(s, { type: "TOGGLE_RESOURCE", name: r });
-    }
-    for (const a of CACHE_FLUSH_SCENARIO.confirmedAssumptions) {
-      s = reduce(s, { type: "TOGGLE_ASSUMPTION", name: a });
-    }
+    s = tickSample(s, CACHE_FLUSH_SCENARIO);
 
     const sAfterRun = reduce(s, { type: "RUN_REHEARSAL" });
     const reviewedStepsBefore = sAfterRun.reviewedSteps;
@@ -250,13 +244,7 @@ describe("SELECT_HISTORY_ENTRY", () => {
       { type: "SUBMIT_IMPORT" },
       { type: "ACCEPT_ALL_PROPOSALS" }
     );
-    s = reduce(s, { type: "SET_SCENARIO_NAME", name: CACHE_FLUSH_SCENARIO.name });
-    for (const r of CACHE_FLUSH_SCENARIO.availableResources) {
-      s = reduce(s, { type: "TOGGLE_RESOURCE", name: r });
-    }
-    for (const a of CACHE_FLUSH_SCENARIO.confirmedAssumptions) {
-      s = reduce(s, { type: "TOGGLE_ASSUMPTION", name: a });
-    }
+    s = tickSample(s, CACHE_FLUSH_SCENARIO);
     const sAfterRun = reduce(s, { type: "RUN_REHEARSAL" });
     // Run 1 is the latest, so selecting it sets viewingRun to null.
     const sAfterSelect = reduce(sAfterRun, {
@@ -281,13 +269,7 @@ describe("RETURN_TO_IMPORT", () => {
       { type: "SUBMIT_IMPORT" },
       { type: "ACCEPT_ALL_PROPOSALS" }
     );
-    s = reduce(s, { type: "SET_SCENARIO_NAME", name: CACHE_FLUSH_SCENARIO.name });
-    for (const r of CACHE_FLUSH_SCENARIO.availableResources) {
-      s = reduce(s, { type: "TOGGLE_RESOURCE", name: r });
-    }
-    for (const a of CACHE_FLUSH_SCENARIO.confirmedAssumptions) {
-      s = reduce(s, { type: "TOGGLE_ASSUMPTION", name: a });
-    }
+    s = tickSample(s, CACHE_FLUSH_SCENARIO);
     const sAfterRun = reduce(s, { type: "RUN_REHEARSAL" });
     const historyBefore = sAfterRun.history;
     const sBack = reduce(sAfterRun, { type: "RETURN_TO_IMPORT" });
@@ -303,13 +285,18 @@ describe("RETURN_TO_IMPORT", () => {
 });
 
 describe("Scenario toggle persistence", () => {
+  // Changed in T-W26 (U7): the toggle is clicked on the scenario screen. The text has one
+  // more line than the fixture, so no sample scenario is applied and the tick is the
+  // click's own.
   it("existing toggles survive RETURN_TO_IMPORT and new SUBMIT_IMPORT", () => {
     let s = dispatch(
       initialState,
-      { type: "SET_RAW_TEXT", text: cacheFlushRaw },
+      { type: "SET_RAW_TEXT", text: cacheFlushRaw + "\nOne more line.\n" },
       { type: "SUBMIT_IMPORT" },
-      { type: "ACCEPT_ALL_PROPOSALS" }
+      { type: "ACCEPT_ALL_PROPOSALS" },
+      { type: "ADVANCE_TO_SCENARIO" }
     );
+    expect(s.scenarioResources["cache-host-reachable"]).toBe(false);
     // Toggle cache-host-reachable on
     s = reduce(s, { type: "TOGGLE_RESOURCE", name: "cache-host-reachable" });
     expect(s.scenarioResources["cache-host-reachable"]).toBe(true);
@@ -335,13 +322,7 @@ describe("selectHistory", () => {
       { type: "SUBMIT_IMPORT" },
       { type: "ACCEPT_ALL_PROPOSALS" }
     );
-    s = reduce(s, { type: "SET_SCENARIO_NAME", name: CACHE_FLUSH_SCENARIO.name });
-    for (const r of CACHE_FLUSH_SCENARIO.availableResources) {
-      s = reduce(s, { type: "TOGGLE_RESOURCE", name: r });
-    }
-    for (const a of CACHE_FLUSH_SCENARIO.confirmedAssumptions) {
-      s = reduce(s, { type: "TOGGLE_ASSUMPTION", name: a });
-    }
+    s = tickSample(s, CACHE_FLUSH_SCENARIO);
     s = reduce(s, { type: "RUN_REHEARSAL" });
     s = reduce(s, { type: "REPLAY" });
 

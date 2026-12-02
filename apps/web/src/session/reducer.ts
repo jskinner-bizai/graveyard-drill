@@ -349,6 +349,7 @@ export function reduce(state: SessionState, action: Action): SessionState {
     }
 
     case "TOGGLE_RESOURCE": {
+      if (!canToggle(state, action.name, "resource")) return state;
       return {
         ...state,
         scenarioResources: withToggle(
@@ -360,6 +361,7 @@ export function reduce(state: SessionState, action: Action): SessionState {
     }
 
     case "TOGGLE_ASSUMPTION": {
+      if (!canToggle(state, action.name, "assumption")) return state;
       return {
         ...state,
         scenarioAssumptions: withToggle(
@@ -412,6 +414,16 @@ export function reduce(state: SessionState, action: Action): SessionState {
       return _exhaustive;
     }
   }
+}
+
+// A tick can only be made where it is seen (US-W3.8): on the scenario stage, for a name
+// and kind that is a confirmed dependency of a reviewed step, the same set the scenario
+// screen shows as checkboxes. Any other toggle action changes nothing.
+function canToggle(state: SessionState, name: string, kind: "resource" | "assumption"): boolean {
+  if (state.stage !== "scenario") return false;
+  return state.reviewedSteps.some(
+    (rs) => rs.reviewed && rs.confirmed.some((d) => d.name === name && d.kind === kind)
+  );
 }
 
 // Helper: collect names of confirmed dependencies of one kind, over all steps.

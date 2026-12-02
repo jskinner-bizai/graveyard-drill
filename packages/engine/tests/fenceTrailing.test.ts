@@ -77,21 +77,24 @@ describe("S5: a fence that opens after a list marker", () => {
     expect(parsed.steps[2]?.bodyText).toContain("`gate`");
   });
 
+  // Changed in T-16 (U2): a line that starts left of the content column of the list item
+  // ends its fence, so the lines inside are indented to the content column here.
   it("lines inside the block start no step", () => {
-    const text = ["- ~~~text", "## inside", "- inside item", "~~~", "## After"].join("\n");
+    const text = ["- ~~~text", "  ## inside", "  - inside item", "  ~~~", "## After"].join("\n");
     expect(titles(text)).toEqual(["~~~text", "After"]);
   });
 
   it("works for an ordered marker and for a backtick fence", () => {
-    expect(titles(["1. ```sh", "## inside", "   ```", "## After"].join("\n"))).toEqual(["```sh", "After"]);
-    expect(titles(["2) ~~~", "## inside", "   ~~~", "## After"].join("\n"))).toEqual(["~~~", "After"]);
+    expect(titles(["1. ```sh", "   ## inside", "   ```", "## After"].join("\n"))).toEqual(["```sh", "After"]);
+    expect(titles(["2) ~~~", "   ## inside", "   ~~~", "## After"].join("\n"))).toEqual(["~~~", "After"]);
   });
 
   it("the closer may be indented by the marker width plus three spaces, not more", () => {
-    // The marker and its space are 2 wide, so up to 5 spaces close the block.
-    const closes = ["- ~~~", "## inside", " ".repeat(5) + "~~~", "## After"].join("\n");
+    // The marker and its space are 2 wide, so up to 5 spaces close the block. The last
+    // line is indented to the content column so that it does not end the block itself.
+    const closes = ["- ~~~", "  ## inside", " ".repeat(5) + "~~~", "  ## After"].join("\n");
     expect(titles(closes)).toEqual(["~~~", "After"]);
-    const stays = ["- ~~~", "## inside", " ".repeat(6) + "~~~", "## After"].join("\n");
+    const stays = ["- ~~~", "  ## inside", " ".repeat(6) + "~~~", "  ## After"].join("\n");
     expect(titles(stays)).toEqual(["~~~"]);
   });
 

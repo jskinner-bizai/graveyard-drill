@@ -148,9 +148,11 @@ describe("F2: a removed dependency does not get an old confirmation back", () =>
     expect(s.history[2]?.trace.outcome).toBe("blocked");
   });
 
+  // Changed in T-W26 (U7): the toggles are clicked on the scenario screen.
   it("removing the only requirement drops the toggle", () => {
     const s = dispatch(
       review(SINGLE_DOC),
+      { type: "ADVANCE_TO_SCENARIO" },
       { type: "TOGGLE_RESOURCE", name: "A" },
       { type: "REMOVE_DEPENDENCY", stepId: "step-3", dep: { name: "A", kind: "resource" } }
     );
@@ -161,6 +163,7 @@ describe("F2: a removed dependency does not get an old confirmation back", () =>
     const doc = lines("## One", "Required: `A` (resource)", "## Two", "Required: `A` (resource)");
     const s = dispatch(
       review(doc),
+      { type: "ADVANCE_TO_SCENARIO" },
       { type: "TOGGLE_RESOURCE", name: "A" },
       { type: "REMOVE_DEPENDENCY", stepId: "step-1", dep: { name: "A", kind: "resource" } }
     );
@@ -307,11 +310,15 @@ describe("F5: the revision label names the viewed document", () => {
 });
 
 describe("F14: a report file name carries the run number", () => {
+  // Changed in T-W26 (U7): the tick for the second run is made on the scenario screen,
+  // not on the dead step screen.
   it("a blocked run and a completed run of the same scenario and revision do not share a name", () => {
     const s = dispatch(
       review(SINGLE_DOC),
       { type: "ADVANCE_TO_SCENARIO" },
       { type: "RUN_REHEARSAL" },
+      { type: "RETURN_TO_REVIEW" },
+      { type: "ADVANCE_TO_SCENARIO" },
       { type: "TOGGLE_RESOURCE", name: "A" },
       { type: "REPLAY" }
     );

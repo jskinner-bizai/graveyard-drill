@@ -1366,3 +1366,81 @@ Web tests, `apps/web/tests`:
 **Not verified:** no check was run in this session. `npm run typecheck`, `npm test` and `npm run build` are to be run, and the Stop hook is expected to run the first two at the end of the session. The Verify sub-steps of T-W25 and T-15 are unticked.
 
 **Checks run after this session (by hand, 2026-12-02, 2:40 PM):** the session ran from 2:21 PM to 2:35 PM. The Stop hook ran the typecheck and the tests at the first stop and both passed (90 engine tests, 598 web tests), so nothing was handed back. Checks afterwards: npm install ok, typecheck clean, 90 engine tests passing, 598 web tests passing, build clean. The built app was then driven in headless Chromium through nine sequences: the README walk (blocked at step 3 with the sample ticks, blocked at step 3 again after the edit with the earlier ticks kept, completed after the one new tick), the db-failover walk (completed), and the review sequences for S1 to S5, S7 and S8 with the unclosed fence note of S6. Each one blocked where it should and none reached a completed run without its tick. The walk at 1280, 900 and 360 pixels wide, 17 screens each, finished with no errors, no console messages, no request leaving the page and no horizontal scroll.
+
+---
+
+## 2026-12-02 (seventh session)
+
+**Surface:** Kiro CLI chat, model Auto. No shell access in this session; every change is a static file edit. Four shell calls were attempted by mistake (a no-op echo, a line count twice and a text search) and were refused, so nothing came from them. Nothing below was run.
+
+**Prompt summary:** User gave the state of commit adb76d7 (checks on 2026-12-02, 2:35 PM: npm install ok, typecheck clean, 90 engine tests and 598 web tests passing, build clean) and the fourth outside review of 609ce79..adb76d7, verdict FAIL. The ask: close the family "text that the app does not read and does not mention" with one rule (U1), then mend the cases behind it (U2 to U8). Spec first (requirements and design, then T-W26 and T-16 with one sub-step per item), then code, then tests that fail on the old code. `docs/reviews/2026-12-02-third-fixes.md` was read and not edited; the two older review files were not touched. `tools/verify-on-stop.mjs`, `scripts/house-rules.mjs` and `.kiro/hooks` were not touched.
+
+**The fourth outside review came back FAIL.** It confirmed as closed all five P1 false passes of the third review (the old tick through an open proposal, the fixture seed on replaced text, the untouched rename, the no-break space after a closer, the original list fence case), the README walk blocking at step three with the sample ticks, and 45,500 actions over 350 sessions with no run outcome that disagreed with the confirmed requirements and the visible ticks. What was left: two P1, two P2 and three P3 of one family.
+
+**One line per item: what was wrong, what changed**
+
+- U1 (the rule): a Required line could be skipped with no proposal and no word. New criterion US-W2.2b next to US-W2.2 and US-W2.2a, and new `apps/web/src/extractor/requiredLines.ts` (`requiredLineNotes(text, steps)`): every Required line of the document is either a proposal of a step with that source line or exactly one note, with four reasons in this order: inside a fence (names the line that opened it, new wording `REVIEW_FENCED_REQUIRED`), before the first step (new wording `REVIEW_BEFORE_FIRST_STEP_REQUIRED`), after a list or quote marker, not a valid declaration. `ReviewStage.tsx` builds every note from it: marker and malformed notes on their card, the other two above the step list next to the unclosed fence note, also with no step. New class `review-stage__line-note` with a rule in `ReviewStage.css`.
+- U2 (P1-1): a list item fence ignored the end of the list item, counted a tab after the marker as one column, and did not see an opener on a continuation line. `apps/web/src/fences.ts` and `packages/engine/src/parser.ts` now count columns with tab stops of four, keep the content column of the current top level list item, end a bound fence at a line that is not blank and starts left of that column (the line is read normally), open a bound fence on a continuation line up to three columns past the content column, and end the list item at a step heading. US-1.7 and US-W2.2a say so. The three review documents block on gate in Release, at engine, reducer and rendered level.
+- U3 (P1-2): a heading with one leading space was not a step, so the Required line under it fell into no step. The engine heading pattern, the step heading pattern in `fences.ts` and the title pattern in `selectors.ts` allow up to three leading spaces; four are not a heading. New US-1.9, US-W1.9 updated. The review document gives two steps and blocks on gate.
+- U4 (P2-1): the extractor only took space and tab before `Required:` and after a list marker. The indentation and the marker patterns now use the horizontal white space class. A no-break space before `Required:` is read and blocks on gate; a hyphen and a no-break space gets the marker note.
+- U5 (P2-2): a quoted Required line before the first step was on no card. Covered by U1: it gets the before the first step note and no other.
+- U6 (P3-1): the same line dedupe scanned every earlier item, and the malformed check ran on every render of the card. `parseDeclaration` keeps a `Set` of `kind:name` keys; the notes are computed with `useMemo` in `ReviewStage` keyed on the text and the parse, and each `StepCard` gets its notes as a prop.
+- U7 (P3-2): a direct toggle on Review could tick a name before it was accepted. `TOGGLE_RESOURCE` and `TOGGLE_ASSUMPTION` return the state unless the stage is `scenario` and the name with that kind is confirmed on a reviewed step (new US-W3.8).
+- U8 (P3-3 left over): T-W3 (`LOAD_FIXTURE`, `ACCEPT_ALL_PROPOSALS`), T-W5 (the two matching tests) and T-W17 step 3 in `web-rehearsal/tasks.md`, and the `ACCEPT_ALL_PROPOSALS` comment in the action union of `design.md`, now say what `requirements.md` says.
+
+**The regression from the sixth session:** the tab after the list marker. At 609ce79 no scanner read a fence after a list marker, so in the review document neither the bulleted tildes nor the closer with six spaces opened anything and Release was a step. The sixth session added the list marker opener with a closer indent of `marker[0].length + 3`, which counts the hyphen and the tab as two characters and allows five spaces, so the six space closer no longer closed and the fence swallowed Release. The S5 tests of that session used a space after the marker only.
+
+**Spec, in the order written:** web `requirements.md` (US-W2.2, US-W2.2a, new US-W2.2b, US-W1.9, new US-W3.8), engine `requirements.md` (US-1.7, new US-1.9), engine `design.md` (parser steps 3 and 4), engine `tasks.md` (T-16), web `design.md` (new section Fourth outside review, the action comment, the copy rows) and web `tasks.md` (U8 edits, T-W26), then the code, then the tests. The README got one sentence after the code.
+
+**Files changed**
+
+Spec and docs:
+- `.kiro/specs/web-rehearsal/requirements.md`, `design.md`, `tasks.md`: as above. T-W26 Verify unticked.
+- `.kiro/specs/rehearsal-engine/requirements.md`, `design.md`, `tasks.md`: as above. T-16 Verify unticked.
+- `README.md`: one sentence in Writing a runbook it can read.
+- `docs/kiro-log.md`: this entry.
+
+Engine:
+- `packages/engine/src/parser.ts`: heading pattern, column counting, list item content column, bound fences, early end.
+- `packages/engine/tests/fourthReview.test.ts`: new. The three review documents, tab stops (seven spaces close, eight do not), blank lines, early end, continuation limits, heading reset, the heading indent cases.
+
+Web source, `apps/web/src`:
+- `fences.ts`: rewritten around the same scanner; new export `fenceOpenerLines`.
+- `extractor/dependencyExtractor.ts`: white space class in the prefixes, `Set` dedupe, exported line tests (`isRequiredLine`, `isMarkedRequiredLine`, `isValidDeclarationLine`).
+- `extractor/requiredLines.ts`: new.
+- `session/reducer.ts`: `canToggle` guard on both toggles.
+- `session/selectors.ts`: title pattern.
+- `stages/ReviewStage.tsx`, `stages/ReviewStage.css`: notes from `requiredLineNotes`, memoised, passed to cards; document notes above the list.
+- `copy.ts`: `REVIEW_BEFORE_FIRST_STEP_REQUIRED`, `REVIEW_FENCED_REQUIRED`.
+
+Web tests, `apps/web/tests`:
+- `fourthReview.test.ts`: new. U1 to U7 at reducer, extractor, fence and note level, including the property over generated documents (headings with zero to four leading spaces, list items with a space, a tab or a no-break space, quotes, tilde and backtick fences in and out of list items, closed and unclosed, blank lines, prose and Required lines with random prefixes from the white space class), the fixtures with no note, and 4,000 names on one Required line.
+- `fourthReview.test.tsx`: new. Rendered replays of the review documents and the notes (no step, unclosed fence, fixtures with no note).
+- `fourthReviewRender.test.tsx`: new. Typing in the add form does not call `requiredLineNotes` again (the module is wrapped with `vi.mock` to count calls). It uses 200 names to keep the rendered card small.
+
+**Existing tests I changed, and why**
+- `packages/engine/tests/fenceTrailing.test.ts`: three S5 tests (lines inside the block, the ordered and backtick markers, the closer indent) put an unindented heading inside a list item fence. Under U2 that heading ends the fence, so the inside lines are now indented to the content column and the closer indent case reads `  ## After`.
+- `apps/web/tests/thirdReview.test.ts`: the S5 closer indent test and the list case of the S6 test, same reason: their lines inside the block are now indented.
+- `apps/web/tests/secondReview.test.ts`: the R11 test toggled on Review and on a result screen. Under U7 a toggle only works on the scenario stage, so it advances first.
+- `apps/web/tests/reviewFindings.test.ts`: the two F2 toggle tests and the F14 test, same reason. F14 goes back to the scenario screen before the tick for its second run.
+- `apps/web/tests/session.test.ts`: seven tests ticked the sample names on Review. A helper `tickSample` now advances to the scenario screen and clicks only the names the sample has not ticked yet (an unchanged fixture text is seeded there). The toggle persistence test uses the fixture text plus one line, so no seed is applied and the tick is its own click.
+
+**Decisions you may want to change**
+- Order of reasons when more than one fits: fence, before the first step, marker, not valid. So the U5 document gets the before the first step note.
+- A fenced Required line gets a note even inside a closed fence that the author meant as an example, because the rule asks for it. The README still says to put examples in a fence; the note says the line was read as code.
+- A step heading ends the list item. Without that, the per step scan of the extractor and the document scan could disagree after a heading indented two or three spaces under a list item, and a line could get both a proposal and a note or neither.
+- A list marker for the fence scanner still needs a space or a tab after it, as before. A hyphen and a no-break space is a step for the engine and a marker for the note, not a list item for fences.
+- The notes use `state.parsed.steps` and fall back to the reviewed steps when a state was built without a parse.
+
+**Could not fix, or not checked**
+- Nothing was run: no typecheck, no test, no build. I checked by reading that the new tests fail on the old code. The U6 extractor tests pass on the old code too (it was slow, not wrong); the rendered U6 test fails there only because the module did not exist.
+- I could not list or search the test folders. I opened `session.test.ts`, `properties.test.ts`, `smoke.test.ts`, `extractor.test.ts`, `secondReview.test.ts`, `thirdReview.test.ts`, `reviewFindings.test.ts` and the engine `parser.test.ts`, `properties.test.ts`, `fenceOpener.test.ts` and `fenceTrailing.test.ts`. Not opened: `ReviewStage.test.tsx`, `App.test.tsx`, `CorrectReplay.test.tsx`, `ScenarioStage.test.tsx`, `lantern.test.ts`, the rendered review test files and the rest. A test there that dispatches a toggle outside the scenario stage through the real reducer, renders `ReviewStage` with a hand built state whose `rawText` does not hold the step text and expects a card note, or pins an unindented line inside a list item fence, will fail and the Stop hook will show it.
+- The U2 rules are a subset of CommonMark list items: no lazy continuation lines, no five-space rule after a marker, no nested list content columns. A layout outside that subset is covered by U1: its Required line is named in a note.
+- No browser view, no 360px check. The new note class has the same rule as the fence note and no contrast row of its own.
+- Not changed, as asked: the double parse on the import screen, the Stop hook state file, the session ids in `docs/hook-runs.jsonl`.
+
+**Not verified:** no check was run in this session. `npm run typecheck`, `npm test` and `npm run build` are to be run, and the Stop hook is expected to run the first two at the end of the session. The Verify sub-steps of T-W26 and T-16 are unticked.
+
+**Found by the Stop hook (first stop):** `npm test` failed with 7 web tests. The part of the output handed back showed the last two, both in `apps/web/tests/RehearsalStage.test.tsx`; I did not see the first five and assume they are the same cause in the same file. Its helper `runToCompletion` ticked the db-failover sample names on the review stage, which U7 now ignores, so the run blocked and every check of the completed screen failed (outcome text, passed stones, the beat for a short runbook). Fix: the helper advances to the scenario screen first, where the unchanged fixture text is seeded, and clicks only a name that is not ticked yet. That test file is one more existing test changed for U7. Not rerun yet.
+
+**Checks run after this session (by hand, 2026-12-02, 3:13 PM):** the session ran from 2:47 PM to 3:09 PM. The Stop hook blocked the first stop with 7 failing web tests and the fix above was made in the session. No second hook run was recorded, so the first real check of that fix was by hand: npm install ok, typecheck clean, 104 engine tests passing, 634 web tests passing, build clean. The built app was then driven in headless Chromium. The three list fence documents of U2, the indented heading of U3 and the no-break space before Required: of U4 each showed Release or Preflight as a step and blocked on gate. The bullet with a no-break space, the quoted line before the first step and a plain Required line before the first step each completed with no checkbox and with the note that names the line on the review screen. A Required line inside a real fence got the fence note and the real one after it blocked. The README walk, the db-failover walk and the sequences of the third review gave the same results as after the sixth session. The walk at 1280, 900 and 360 pixels wide, 17 screens each, finished with no errors, no console messages, no request leaving the page and no horizontal scroll.

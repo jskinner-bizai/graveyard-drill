@@ -166,7 +166,7 @@ type Action =
   | { type: "RENAME_DEPENDENCY"; stepId: string; oldName: string; newDep: Dependency }
   | { type: "ADD_DEPENDENCY"; stepId: string; dep: Dependency }
   | { type: "MARK_STEP_REVIEWED"; stepId: string }
-  | { type: "ACCEPT_ALL_PROPOSALS" }                 // accepts every proposal, marks all reviewed
+  | { type: "ACCEPT_ALL_PROPOSALS" }                 // accepts every open proposal (not a discarded one), marks all reviewed
   | { type: "ADVANCE_TO_SCENARIO" }
   | { type: "SET_SCENARIO_NAME"; name: string }
   | { type: "TOGGLE_RESOURCE"; name: string }
@@ -1332,6 +1332,13 @@ item."), `REVIEW_UNCLOSED_FENCE` ("A code fence opened on line {n} and was never
 Everything from line {n} to the end was read as code, so steps and Required lines there
 were not read.").
 
+Added on 2026-12-02 (T-W26): `REVIEW_BEFORE_FIRST_STEP_REQUIRED` ("Line {n} has
+Required: but comes before the first step, so it belongs to no step and nothing was
+proposed from it. Move it under the heading or list item of the step that needs it."),
+`REVIEW_FENCED_REQUIRED` ("Line {n} has Required: but is inside the code fence opened on
+line {m}, so it was read as code and nothing was proposed from it. If it is a real
+requirement, move it out of the fence.").
+
 The wording of the exported report (title, field names, headings, the three disclaimer
 sentences) is not in this table. It lives in `packages/engine/src/report.ts` only.
 
@@ -1685,6 +1692,65 @@ and is used for a single name.
 Accept all paragraph above, and the T-W10 sub-step in `tasks.md`, now say what
 `requirements.md` says. US-W1.6 decides where the step count shows: the import screen
 after a parse and the review screen, not saved runs.
+
+### Fourth outside review, 2026-12-02 (U1 to U8)
+
+The rule behind this round: every Required line is accounted for (US-W2.2b). Text the
+app does not read must be named, so a requirement cannot go missing and let the run
+complete.
+
+**Required line notes (U1).** `extractor/requiredLines.ts` exports
+`requiredLineNotes(text, steps)`. It splits the text into lines and tests each with
+`REQUIRED_LINE_RE`: horizontal white space, then any number of list markers (followed by
+horizontal white space) and quote markers (with optional horizontal white space), then
+`Required:` in any letter case. For each match it gives at most one note, in this order:
+
+1. The line is inside a fence by the document wide scan (`fenceOpenerLines` in
+   `fences.ts`): reason `fenced`, with `openedAt`, the line that opened the fence.
+2. The line is before the start line of the first step, or there is no step: reason
+   `before-first-step`.
+3. A marker comes before `Required:`: reason `marked`, with the step id.
+4. The line is not a valid declaration (`isValidDeclarationLine`, shared with the
+   extractor): reason `malformed`, with the step id.
+
+A valid declaration line in a step gets no note: the extractor proposes its items with
+that source line. `fenced` and `before-first-step` notes carry no step id and show above
+the step list, after the unclosed fence note, also when no step was found. `marked` and
+`malformed` notes show on their step card in line order. Each reason has its own
+function in `copy.ts`. `findMalformedRequiredLines` and `findMarkedRequiredLines` stay as
+thin per step helpers over the same tests. The per step fence scan of the extractor and
+the document scan agree because every step starts at a line outside a fence with no list
+item open before it (a heading resets the list item, a list item sets a new one).
+
+**Computed once (U6).** `ReviewStage` computes the notes with `useMemo` keyed on
+`state.rawText` and `state.parsed`, and passes each `StepCard` its own notes as a prop.
+Typing in the add form re-renders the card and does not scan anything. The same line
+dedupe in `parseDeclaration` uses a `Set` of `kind:name` keys.
+
+**List item fences (U2).** `fences.ts` and the engine `parser.ts` share one scanner rule.
+Widths are columns with tab stops of four. The scanner keeps the content column of the
+current top level list item. A line that is not blank and starts left of it, or a step
+heading, ends the item. A bound fence opens after the marker or on a continuation line
+indented zero to three columns from the content column, and its closer may be indented
+up to the content column plus three. A bound fence also ends without a closer at a line
+that is not blank and starts left of the content column; that line is read as if no
+fence were open.
+
+**Heading indent (U3).** The engine heading pattern and the web title pattern accept up
+to three leading spaces. The step heading pattern in `fences.ts` (used to end a list
+item) is the engine one.
+
+**Prefix white space (U4).** The extractor indentation and the marker patterns use the
+horizontal white space class of S7, so a no-break space before `Required:` is
+indentation and a hyphen with a no-break space is a marker for the note.
+
+**Toggles (U7).** `TOGGLE_RESOURCE` and `TOGGLE_ASSUMPTION` return the state unchanged
+unless the stage is `scenario` and the name with that kind is a confirmed dependency of a
+reviewed step, the same set the scenario screen shows as checkboxes.
+
+**Spec text (U8).** The `LOAD_FIXTURE`, `ACCEPT_ALL_PROPOSALS` and test sub-steps of
+T-W3 and T-W5 in `tasks.md`, and the action comment above, say what `requirements.md`
+says.
 
 ---
 

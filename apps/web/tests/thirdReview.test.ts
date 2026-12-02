@@ -387,9 +387,11 @@ describe("S5: a fence that opens after a top level list marker", () => {
     expect(blocked?.stepId).toBe("step-5");
   });
 
+  // Changed in T-W26 (U2): a line left of the content column ends a list item fence, so
+  // the lines after the opener are indented to the content column here.
   it("the closer may be indented by the marker width plus three spaces, not more", () => {
-    expect(fencedLineFlags(["- ~~~", "x", " ".repeat(5) + "~~~", "y"])).toEqual([true, true, true, false]);
-    expect(fencedLineFlags(["- ~~~", "x", " ".repeat(6) + "~~~", "y"])).toEqual([true, true, true, true]);
+    expect(fencedLineFlags(["- ~~~", "  x", " ".repeat(5) + "~~~", "  y"])).toEqual([true, true, true, false]);
+    expect(fencedLineFlags(["- ~~~", "  x", " ".repeat(6) + "~~~", "  y"])).toEqual([true, true, true, true]);
   });
 });
 
@@ -397,7 +399,9 @@ describe("S6: a fence still open at the last line is reported", () => {
   it("returns the line that opened it, or null", () => {
     expect(unclosedFenceLine(["## a", "```text", "x"])).toBe(2);
     expect(unclosedFenceLine(["## a", "```text", "x", "```"])).toBeNull();
-    expect(unclosedFenceLine(["- ~~~", "x"])).toBe(1);
+    // Changed in T-W26 (U2): the line inside is indented, because "x" at the left edge
+    // now ends the list item and its fence.
+    expect(unclosedFenceLine(["- ~~~", "  x"])).toBe(1);
     expect(unclosedFenceLine(["~~~", "a", "~~~", "b", "```", "c"])).toBe(5);
     expect(unclosedFenceLine([])).toBeNull();
   });

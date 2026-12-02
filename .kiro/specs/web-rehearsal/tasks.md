@@ -84,10 +84,10 @@ from one place.
   every action type in the union. The function MUST be pure: no mutation of input,
   no I/O, no DOM access.
 - [x] On `SET_RAW_TEXT`: store the text with CRLF and lone CR converted to LF.
-- [x] On `LOAD_FIXTURE`: set `rawText` to the matching fixture text (normalised to LF),
-  set `scenarioName` to the sample scenario name, and seed `scenarioResources` and
-  `scenarioAssumptions` from the sample scenario (available resources and confirmed
-  assumptions toggled true).
+- [x] On `LOAD_FIXTURE`: set `rawText` to the matching fixture text (normalised to LF)
+  and nothing else. The scenario name and the toggle maps are not touched. The sample
+  scenario is applied by `ADVANCE_TO_SCENARIO` when the text is still exactly a fixture
+  text and its revision id was not seeded before (US-W3.4).
 - [x] On `SUBMIT_IMPORT`: call `parseRunbook(state.rawText)` from the engine; set
   `parsed`; when the revision id is the same as the previous parse, keep the existing
   `reviewedSteps`; otherwise call `extractDependencies` for each step to build fresh
@@ -95,8 +95,9 @@ from one place.
   extractor; advance `stage` to `"review"`. Merge existing `scenarioResources` and
   `scenarioAssumptions`: keep existing names, add new names as `false`, drop names
   no longer present.
-- [x] On `ACCEPT_ALL_PROPOSALS`: for every `ReviewedStep`, move all proposals into
-  `confirmed` (as `Dependency` objects) and set `reviewed: true`. Advance stage to
+- [x] On `ACCEPT_ALL_PROPOSALS`: for every `ReviewedStep`, move every open proposal
+  (not confirmed, not discarded) into `confirmed` (as `Dependency` objects) and set
+  `reviewed: true`. A discarded proposal stays out (US-W2.4). Advance stage to
   `"review"` (stays in review; user can still inspect before running).
 - [x] On `RUN_REHEARSAL` and on `REPLAY`: call `runRehearsal` with
   `selectCurrentSteps(state)`, `selectCurrentScenario(state)`, and
@@ -149,8 +150,9 @@ from one place.
 **Goal:** test state transitions without touching the DOM.
 
 - [x] Create `apps/web/tests/session.test.ts` using Vitest.
-- [x] Test `LOAD_FIXTURE cache-flush-drill`: verify rawText is set, scenarioName and
-  scenario toggles are seeded; full path LOAD_FIXTURE, SUBMIT_IMPORT, ACCEPT_ALL_PROPOSALS,
+- [x] Test `LOAD_FIXTURE cache-flush-drill`: verify rawText is set and the scenario name
+  and toggle maps are untouched; `ADVANCE_TO_SCENARIO` on the unchanged text seeds them
+  (US-W3.4); full path LOAD_FIXTURE, SUBMIT_IMPORT, ACCEPT_ALL_PROPOSALS,
   ADVANCE_TO_SCENARIO, RUN_REHEARSAL ends `stage: "dead-step"` blocked at the step
   titled "Obtain flush permission" with `cache-flush-permission` missing.
 - [x] Test `LOAD_FIXTURE db-failover-drill`: same path ends `stage: "rehearsal"` with
@@ -164,7 +166,7 @@ from one place.
   non-null, `reviewedSteps` length matches `parsed.steps.length`, each `reviewedStep`
   has a `proposals` array.
 - [x] Test `ACCEPT_ALL_PROPOSALS`: verify every step becomes `reviewed: true` and
-  every proposal is in `confirmed`.
+  every open proposal is in `confirmed`. A discarded proposal is not accepted.
 - [x] Test `MARK_STEP_REVIEWED`: verify `reviewed` flips to `true` on the right step.
 - [x] Test `RUN_REHEARSAL` with all deps satisfied: verify `stage` becomes
   `"rehearsal"`, `currentTrace.outcome` is `"completed"`, `history` has one entry
@@ -640,7 +642,8 @@ and asserts history correctness.
 - [x] The test drives the following sequence entirely via dispatched actions:
   1. Load the cache-flush-drill fixture text (`SET_RAW_TEXT`, `SUBMIT_IMPORT`).
   2. Accept all proposals (`ACCEPT_ALL_PROPOSALS`) and advance to the scenario stage.
-  3. Set the `CACHE_FLUSH_SCENARIO` name and toggles, then `RUN_REHEARSAL`.
+  3. The text is exactly the fixture, so `ADVANCE_TO_SCENARIO` applied the
+     `CACHE_FLUSH_SCENARIO` name and ticks (US-W3.4). Assert them, then `RUN_REHEARSAL`.
   4. Assert the stage is `"dead-step"`, the blocked step title contains "flush
      permission", the `blockedAt.sourceLines` are non-null, and
      `blockedAt.missingDependencies` contains `cache-flush-permission`.
@@ -1014,6 +1017,51 @@ sequence from the review. Tests are in `apps/web/tests/thirdReview.test.ts` and
   all) and `tasks.md` (T-W10 row, T-W11 fixture line, T-W6) say what `requirements.md`
   says.
 - [x] S13 (P3, spec only): US-W1.6 decides where the step count shows.
+- [x] Tests updated because they pinned changed behaviour are listed in the log entry.
+- [x] Add an entry to `docs/kiro-log.md` for this session.
+- [ ] Verify: `npm run typecheck`, `npm test` and `npm run build` pass at the root.
+
+---
+
+## T-W26 Fourth outside review, 2026-12-02: every Required line is accounted for
+
+**Refs:** US-W1.9, US-W2.2, US-W2.2a, US-W2.2b, US-W3.8; engine T-16
+**Goal:** close the family of the review of 609ce79..adb76d7: text that the app does not
+read and does not mention, so a requirement goes missing and the run completes. One
+rule (US-W2.2b), then the cases behind it. Spec text first (`requirements.md`,
+`design.md`), then code, then tests that fail on the old code. Tests are in
+`apps/web/tests/fourthReview.test.ts`, `fourthReview.test.tsx` and
+`fourthReviewRender.test.tsx`.
+
+- [x] U1, the rule: `extractor/requiredLines.ts` (`requiredLineNotes`) gives every
+  Required line of the document either a proposal or exactly one note, with four
+  reasons and four wordings in `copy.ts` (`REVIEW_BEFORE_FIRST_STEP_REQUIRED` and
+  `REVIEW_FENCED_REQUIRED` are new). `ReviewStage.tsx` builds every note from it: step
+  notes on the card, document notes above the step list next to the unclosed fence note,
+  also with no step. A property over generated documents and a check that the fixtures
+  give no note.
+- [x] U2 (P1-1), list item fences: tab stops of four in a marker width, a bound fence
+  ends at a line left of the content column, a fence opens on a continuation line, in
+  `fences.ts` (and the engine parser, T-16). The three review documents replayed:
+  Release is a step and the run blocks on gate. `thirdReview.test.ts`: the S5 and S6
+  cases that put an unindented line inside a list item fence now indent it.
+- [x] U3 (P1-2), heading indent: `selectRunbookTitle` and the step heading pattern in
+  `fences.ts` allow up to three leading spaces (engine side in T-16). The review document
+  replayed: two steps and the run blocks on gate.
+- [x] U4 (P2-1), white space before Required: the extractor indentation and the marker
+  patterns use the horizontal white space class. Both review cases replayed.
+- [x] U5 (P2-2), a marked line before the first step: covered by U1, it gets the before
+  the first step note and no other. The review document replayed.
+- [x] U6 (P3-1): the same line dedupe uses a `Set`; the notes are computed once per
+  document and step list with `useMemo` and passed to each card. A test with 4,000 names
+  on one Required line, and a rendered test that typing in the add form does not call
+  `requiredLineNotes` again.
+- [x] U7 (P3-2): `TOGGLE_RESOURCE` and `TOGGLE_ASSUMPTION` change nothing outside the
+  scenario stage or for a name and kind that is not confirmed on a reviewed step
+  (US-W3.8). Reducer test for the review sequence. Tests that toggled outside the
+  scenario stage now advance first; they are listed in the log entry.
+- [x] U8 (P3-3 left over): T-W3, T-W5 and T-W17 in this file and the action comment in
+  `design.md` say what `requirements.md` says about fixture seeding and Accept all.
 - [x] Tests updated because they pinned changed behaviour are listed in the log entry.
 - [x] Add an entry to `docs/kiro-log.md` for this session.
 - [ ] Verify: `npm run typecheck`, `npm test` and `npm run build` pass at the root.

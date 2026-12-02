@@ -6,24 +6,33 @@
 // bodyText lines are joined with LF. The revisionId is computed from the exact
 // original text passed in, so a CRLF document and its LF twin get different ids.
 //
-// Fenced code blocks: a line whose first non-whitespace characters (up to three
-// leading spaces allowed) are three or more backticks or three or more tildes
-// opens a fence. A backtick opener cannot have another backtick later on its line
-// (CommonMark 4.5), so a code span line opens nothing. A fence can also open directly
-// after a top level list marker (hyphen, space, three tildes, text). That line is
-// still a step. The fence closes on the next line that starts with the same
-// character repeated at least as many times, with at most three leading spaces (the
-// marker width plus three for a block opened after a list marker), and nothing after
-// the fence characters but spaces and tabs. A no-break space or a form feed there
-// means the line is not a closer. An unclosed fence runs to end of document. Lines
-// inside a fence never start steps.
+// Step boundaries (US-1.9): an ATX heading of level two or three with up to three
+// leading spaces, or a top level list item at the left edge.
+//
+// Fenced code blocks (US-1.7): a line whose first non-whitespace characters (up to three
+// leading spaces allowed) are three or more backticks or three or more tildes opens a
+// fence. A backtick opener cannot have another backtick later on its line (CommonMark
+// 4.5), so a code span line opens nothing. The fence closes on the next line that starts
+// with the same character repeated at least as many times, with at most three columns of
+// indentation, and nothing after the fence characters but spaces and tabs. A no-break
+// space or a form feed there means the line is not a closer. An unclosed fence runs to
+// end of document. Lines inside a fence never start steps.
+//
+// List items: widths are columns, a tab runs to the next tab stop of four. The scanner
+// keeps the content column of the current top level list item. A line that is not blank
+// and starts left of it, or a step heading, ends the item. A fence bound to the item opens
+// directly after the marker (that line is still a step) or on a continuation line indented
+// zero to three columns from the content column. Its closer may be indented up to the
+// content column plus three, and it ends without a closer at a line that is not blank and
+// starts left of the content column. That line is read normally.
 // The same rule is in apps/web/src/fences.ts. Keep the two in step.
 
 import { computeRevisionIdSync } from "./hash.js";
 import type { ParsedRunbook, ParsedStep, SourceRange } from "./model.js";
 
-// ATX heading: ## or ### (but not # which is typically the runbook title)
-const HEADING_RE = /^#{2,3}\s+(.+)$/;
+// ATX heading: ## or ### (but not # which is typically the runbook title), with up to
+// three leading spaces. Four or more is not a heading.
+const HEADING_RE = /^ {0,3}#{2,3}\s+(.+)$/;
 
 // Top-level unordered list item: starts with -, *, or + and a space, not indented
 const UNORDERED_ITEM_RE = /^[-*+]\s+(.+)$/;
@@ -31,17 +40,35 @@ const UNORDERED_ITEM_RE = /^[-*+]\s+(.+)$/;
 // Top-level ordered list item: starts with a digit(s) followed by . or ) and a space
 const ORDERED_ITEM_RE = /^\d+[.)]\s+(.+)$/;
 
-// An open fence: its character, its length, and how many leading spaces its closing
-// line may have.
+// An open fence: its character, its length, how many columns of indentation its closing
+// line may have, and the content column of the list item it belongs to (or null).
 interface Fence {
   char: string;
   length: number;
   closeIndent: number;
+  listContent: number | null;
 }
 
 // A top level list marker and the white space after it: a hyphen, asterisk or plus, or
 // digits then a point or a closing bracket, then one or more spaces or tabs.
 const LIST_MARKER_RE = /^(?:[-*+]|\d+[.)])[ \t]+/;
+
+/** The column reached after the text, from column 0. A tab runs to the next stop of four. */
+function columnsOf(text: string): number {
+  let col = 0;
+  for (const ch of text) col = ch === "\t" ? col + 4 - (col % 4) : col + 1;
+  return col;
+}
+
+/** The leading spaces and tabs of a line: how many characters and how many columns. */
+function indentOf(line: string): { chars: number; cols: number } {
+  const lead = /^[ \t]*/.exec(line)?.[0] ?? "";
+  return { chars: lead.length, cols: columnsOf(lead) };
+}
+
+function isBlank(line: string): boolean {
+  return /^[ \t]*$/.test(line);
+}
 
 /**
  * Reads a fence opener at the start of the text. A backtick fence cannot have a
@@ -58,30 +85,52 @@ function fenceIn(text: string): { char: string; length: number } | null {
 }
 
 /**
- * Returns the fence the line opens, or null. Up to three leading spaces are allowed
- * before the fence characters. A fence can also open directly after a top level list
- * marker, and its closing line may then have the marker width plus three spaces.
+ * Reads one line that is not inside a fence. Returns the fence it opens (or null) and
+ * the content column of the list item after it (or null).
  */
-function parseFenceOpen(line: string): Fence | null {
-  const indent = /^ {0,3}/.exec(line)?.[0] ?? "";
-  const direct = fenceIn(line.slice(indent.length));
-  if (direct !== null) return { ...direct, closeIndent: 3 };
+function readOutside(line: string, listContent: number | null): { open: Fence | null; listContent: number | null } {
+  const blank = isBlank(line);
+  const indent = indentOf(line);
+  let content = listContent;
+  if (content !== null && !blank && indent.cols < content) content = null;
+  if (HEADING_RE.test(line)) return { open: null, listContent: null };
+
   const marker = LIST_MARKER_RE.exec(line);
-  if (marker === null) return null;
-  const inner = fenceIn(line.slice(marker[0].length));
-  if (inner === null) return null;
-  return { ...inner, closeIndent: marker[0].length + 3 };
+  if (marker !== null) {
+    const col = columnsOf(marker[0]);
+    const inner = fenceIn(line.slice(marker[0].length));
+    const open = inner === null ? null : { ...inner, closeIndent: col + 3, listContent: col };
+    return { open, listContent: col };
+  }
+
+  if (content !== null && !blank) {
+    // A continuation line of the list item: indent.cols is at least the content column.
+    if (indent.cols <= content + 3) {
+      const inner = fenceIn(line.slice(indent.chars));
+      if (inner !== null) {
+        return { open: { ...inner, closeIndent: content + 3, listContent: content }, listContent: content };
+      }
+    }
+    return { open: null, listContent: content };
+  }
+
+  const spaces = /^ {0,3}/.exec(line)?.[0] ?? "";
+  const direct = fenceIn(line.slice(spaces.length));
+  const open = direct === null ? null : { ...direct, closeIndent: 3, listContent: null };
+  return { open, listContent: content };
 }
 
 /**
  * Returns true if the line closes the fence. The closing line is the fence character
- * (at least as many times as the opener) with at most closeIndent leading spaces, and
- * after it only spaces and tabs. Not \s: a no-break space or a form feed after the
- * fence characters means the line is not a closer.
+ * (at least as many times as the opener) with at most closeIndent columns of
+ * indentation, and after it only spaces and tabs. Not \s: a no-break space or a form
+ * feed after the fence characters means the line is not a closer.
  */
 function isFenceClose(line: string, fence: Fence): boolean {
-  const re = new RegExp(`^ {0,${String(fence.closeIndent)}}${fence.char}{${String(fence.length)},}[ \\t]*$`);
-  return re.test(line);
+  const indent = indentOf(line);
+  if (indent.cols > fence.closeIndent) return false;
+  const re = new RegExp(`^${fence.char}{${String(fence.length)},}[ \\t]*$`);
+  return re.test(line.slice(indent.chars));
 }
 
 /**
@@ -119,6 +168,8 @@ export function parseRunbook(text: string): ParsedRunbook {
 
   // Fence state: null when not inside a fence, or the open fence.
   let fence: Fence | null = null;
+  // Content column of the current top level list item, or null.
+  let listContent: number | null = null;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? "";
@@ -127,24 +178,25 @@ export function parseRunbook(text: string): ParsedRunbook {
       // Inside a fenced block: look for the matching closing fence.
       if (isFenceClose(line, fence)) {
         fence = null;
+        continue;
       }
-      // Lines inside the fence never start steps.
-      continue;
+      const bound = fence.listContent;
+      if (bound === null || isBlank(line) || indentOf(line).cols >= bound) {
+        // Lines inside the fence never start steps.
+        continue;
+      }
+      // A line left of the content column ends the list item and its fence. It is
+      // read below as if no fence were open.
+      fence = null;
+      listContent = null;
     }
 
-    // Not inside a fence: check if this line opens one.
-    const openFence = parseFenceOpen(line);
-    if (openFence !== null) {
-      fence = openFence;
-      // A plain opening fence line does not start a step. A list item that opens a
-      // fence is still a list item, so it is still a step.
-      const listTitle = extractStepTitle(line);
-      if (listTitle !== null) {
-        boundaries.push({ lineNumber: i + 1, title: listTitle });
-      }
-      continue;
-    }
+    const result = readOutside(line, listContent);
+    fence = result.open;
+    listContent = result.listContent;
 
+    // A plain opening fence line does not start a step. A list item that opens a fence
+    // is still a list item, so it is still a step; extractStepTitle finds it.
     const title = extractStepTitle(line);
     if (title !== null) {
       boundaries.push({ lineNumber: i + 1, title });

@@ -7,17 +7,22 @@ import { initialState, reduce } from "../src/session/reducer.js";
 import { dbFailoverRaw, DB_FAILOVER_SCENARIO } from "../src/fixtures.js";
 import { REHEARSAL_HEADING } from "../src/copy.js";
 import type { SessionState } from "../src/session/types.js";
+import { getToggle } from "../src/session/toggles.js";
 
+// Changed in T-W26 (U7): a toggle changes something only on the scenario stage, so the
+// sample ticks are made after ADVANCE_TO_SCENARIO. The text is exactly the fixture, so
+// that action already applies the sample; only a name not ticked yet is clicked.
 function runToCompletion(): SessionState {
   let s = reduce(initialState, { type: "SET_RAW_TEXT", text: dbFailoverRaw });
   s = reduce(s, { type: "SUBMIT_IMPORT" });
   s = reduce(s, { type: "ACCEPT_ALL_PROPOSALS" });
+  s = reduce(s, { type: "ADVANCE_TO_SCENARIO" });
   s = reduce(s, { type: "SET_SCENARIO_NAME", name: DB_FAILOVER_SCENARIO.name });
   for (const r of DB_FAILOVER_SCENARIO.availableResources) {
-    s = reduce(s, { type: "TOGGLE_RESOURCE", name: r });
+    if (!getToggle(s.scenarioResources, r)) s = reduce(s, { type: "TOGGLE_RESOURCE", name: r });
   }
   for (const a of DB_FAILOVER_SCENARIO.confirmedAssumptions) {
-    s = reduce(s, { type: "TOGGLE_ASSUMPTION", name: a });
+    if (!getToggle(s.scenarioAssumptions, a)) s = reduce(s, { type: "TOGGLE_ASSUMPTION", name: a });
   }
   s = reduce(s, { type: "RUN_REHEARSAL" });
   return s;

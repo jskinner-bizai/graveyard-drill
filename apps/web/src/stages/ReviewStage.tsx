@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import "./ReviewStage.css";
 import { LanternBadge } from "../components/LanternBadge.js";
 import {
@@ -31,13 +31,16 @@ import {
   REVIEW_MALFORMED_REQUIRED,
   REVIEW_MARKED_REQUIRED,
   REVIEW_UNCLOSED_FENCE,
+  REVIEW_BEFORE_FIRST_STEP_REQUIRED,
+  REVIEW_FENCED_REQUIRED,
   REVIEW_STEP_COUNT,
   REVIEW_BTN_BACK,
   SOURCE_DOCUMENT_HEADING,
   STEP_ID_TAG,
 } from "../copy.js";
 import { LineGutter } from "../components/LineGutter.js";
-import { findMalformedRequiredLines, findMarkedRequiredLines } from "../extractor/dependencyExtractor.js";
+import { requiredLineNotes } from "../extractor/requiredLines.js";
+import type { RequiredLineNote } from "../extractor/requiredLines.js";
 import { unclosedFenceLine } from "../fences.js";
 import {
   selectAllReviewed,
@@ -57,9 +60,31 @@ interface StepCardProps {
   rs: ReviewedStep;
   index: number;
   dispatch: (a: Action) => void;
+  /** The Required line notes of this step (marked or malformed), in line order. */
+  notes: readonly RequiredLineNote[];
 }
 
-function StepCard({ rs, index, dispatch }: StepCardProps): JSX.Element {
+// The text of one Required line note (US-W2.2b). Each reason has its own wording.
+function noteText(note: RequiredLineNote): string {
+  switch (note.reason) {
+    case "fenced":
+      return REVIEW_FENCED_REQUIRED(note.line, note.openedAt ?? note.line);
+    case "before-first-step":
+      return REVIEW_BEFORE_FIRST_STEP_REQUIRED(note.line);
+    case "marked":
+      return REVIEW_MARKED_REQUIRED(note.line);
+    case "malformed":
+      return REVIEW_MALFORMED_REQUIRED(note.line);
+    default: {
+      const _exhaustive: never = note.reason;
+      return _exhaustive;
+    }
+  }
+}
+
+const NO_NOTES: readonly RequiredLineNote[] = [];
+
+function StepCard({ rs, index, dispatch, notes }: StepCardProps): JSX.Element {
   // The rename form is bound to the dependency it was opened on (name and kind), never
   // to a position in the list, so removing or adding another row cannot move it onto a
   // different dependency (R2). All other pending state here is a text value or a kind
@@ -127,15 +152,8 @@ function StepCard({ rs, index, dispatch }: StepCardProps): JSX.Element {
   // only when its group has at least one dependency, so after Accept all there is no
   // empty "Proposed" label above "Confirmed".
   const openProposals = selectOpenProposals(rs);
-  // Lines that start with Required: but are not a valid declaration propose nothing, so
-  // each is named here and a typing mistake cannot hide a real requirement (US-W2.2).
-  const malformedLines = findMalformedRequiredLines(rs.parsed);
-  // Lines with Required: after a list or quote marker are not read as declarations
-  // either (S8). Both kinds of note are shown in line order.
-  const notes = [
-    ...malformedLines.map((line) => ({ line, text: REVIEW_MALFORMED_REQUIRED(line) })),
-    ...findMarkedRequiredLines(rs.parsed).map((line) => ({ line, text: REVIEW_MARKED_REQUIRED(line) })),
-  ].sort((a, b) => a.line - b.line);
+  // The notes come from the stage, computed once per document and step list
+  // (US-W2.2b, U6), so typing in a form on this card scans nothing.
 
   return (
     <div className="review-step">
@@ -150,7 +168,7 @@ function StepCard({ rs, index, dispatch }: StepCardProps): JSX.Element {
 
       {notes.map((note) => (
         <p key={note.line} className="review-step__note">
-          {note.text}
+          {noteText(note)}
         </p>
       ))}
 
@@ -291,6 +309,30 @@ export function ReviewStage({ dispatch, state }: ReviewStageProps): JSX.Element 
   // A fence still open at the last line turned everything after it into code (S6).
   const openFenceLine = unclosedFenceLine(state.rawText.split("\n"));
 
+  // Every Required line is accounted for (US-W2.2b). The notes are computed once per
+  // document and step list, not on every render (U6). The parsed steps of the shown
+  // revision are used; a state built without a parse falls back to the reviewed steps.
+  const parsedSteps = state.parsed?.steps;
+  const fallbackSteps = parsedSteps === undefined ? state.reviewedSteps : null;
+  const allNotes = useMemo(
+    () => requiredLineNotes(state.rawText, parsedSteps ?? (fallbackSteps ?? []).map((rs) => rs.parsed)),
+    [state.rawText, parsedSteps, fallbackSteps]
+  );
+  const { documentNotes, stepNotes } = useMemo(() => {
+    const byStep = new Map<string, RequiredLineNote[]>();
+    const doc: RequiredLineNote[] = [];
+    for (const note of allNotes) {
+      if (note.stepId === null) {
+        doc.push(note);
+        continue;
+      }
+      const list = byStep.get(note.stepId);
+      if (list === undefined) byStep.set(note.stepId, [note]);
+      else list.push(note);
+    }
+    return { documentNotes: doc, stepNotes: byStep };
+  }, [allNotes]);
+
   return (
     <div className="review-stage">
       <h2 className="stage-heading">{REVIEW_HEADING}</h2>
@@ -299,6 +341,12 @@ export function ReviewStage({ dispatch, state }: ReviewStageProps): JSX.Element 
       {openFenceLine !== null && (
         <p className="review-stage__fence-note">{REVIEW_UNCLOSED_FENCE(openFenceLine)}</p>
       )}
+
+      {documentNotes.map((note) => (
+        <p key={note.line} className="review-stage__line-note">
+          {noteText(note)}
+        </p>
+      ))}
 
       {noSteps && (
         <div className="review-stage__no-steps">
@@ -356,7 +404,13 @@ export function ReviewStage({ dispatch, state }: ReviewStageProps): JSX.Element 
 
       <div className="review-steps">
         {state.reviewedSteps.map((rs, i) => (
-          <StepCard key={rs.parsed.id} rs={rs} index={i} dispatch={dispatch} />
+          <StepCard
+            key={rs.parsed.id}
+            rs={rs}
+            index={i}
+            dispatch={dispatch}
+            notes={stepNotes.get(rs.parsed.id) ?? NO_NOTES}
+          />
         ))}
       </div>
 

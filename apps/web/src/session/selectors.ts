@@ -6,8 +6,9 @@ import { parseRunbook } from "@graveyard-drill/engine";
 import { fencedLineFlags } from "../fences.js";
 import type { HistoryEntry, ProposedDependency, ReviewedStep, SessionState } from "./types.js";
 
-// Matches a level-one ATX heading: one hash, a space, then the title text.
-const H1_RE = /^#\s+(.+)$/;
+// Matches a level-one ATX heading: up to three leading spaces (as in CommonMark and the
+// engine step headings, US-W1.9), one hash, white space, then the title text.
+const H1_RE = /^ {0,3}#\s+(.+)$/;
 
 /** Key of a dependency in maps: kind and name together, so the two kinds never mix. */
 export function dependencyKey(dep: Dependency): string {

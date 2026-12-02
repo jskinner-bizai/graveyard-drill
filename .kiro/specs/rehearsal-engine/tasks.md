@@ -368,6 +368,31 @@ then code, then tests that fail on the old code.
 
 ---
 
+## T-16 Fourth outside review, 2026-12-02: engine findings
+
+**Refs:** US-1.7, US-1.9
+**Goal:** fix the engine side of the fourth review of 609ce79..adb76d7. The fence rule
+is the same in `packages/engine/src/parser.ts` and `apps/web/src/fences.ts`. Spec text
+first, then code, then tests that fail on the old code.
+
+- [x] U2, spec: US-1.7 in `requirements.md` and the fence step of `design.md` say how a
+  tab counts in a marker width, that a fence inside a list item ends at a line left of
+  the content column, and that a fence can open on a continuation line of a list item.
+- [x] U2, code: `parser.ts` scans columns with tab stops of four, keeps the content
+  column of the current top level list item, opens a bound fence on a continuation line
+  and ends a bound fence early. A heading that is a step ends the list item.
+- [x] U2, tests: `packages/engine/tests/fourthReview.test.ts`. The three review
+  documents give Release as a step. A hyphen, a tab and three tildes: seven spaces close,
+  eight do not. `fenceTrailing.test.ts`: the S5 tests that put an unindented line inside
+  a list item fence now indent it, because that line ends the fence under U2.
+- [x] U3, spec: US-1.9 in `requirements.md` and step 4 of the parser in `design.md`.
+- [x] U3, code: the heading pattern in `parser.ts` allows up to three leading spaces.
+- [x] U3, tests: `fourthReview.test.ts`. One leading space gives two steps, three spaces
+  are a heading, four are not.
+- [ ] Verify: `npm test` exits 0 at the root, `npm run typecheck` passes.
+
+---
+
 ## Completion checklist
 
 All tasks done when:

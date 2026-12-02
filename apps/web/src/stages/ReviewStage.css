@@ -23,6 +23,14 @@
   overflow-wrap: anywhere;
 }
 
+/* A plain text note above the step list for a Required line that belongs to no step:
+   one before the first step, or one inside a code fence (US-W2.2b). */
+.review-stage__line-note {
+  font-size: var(--text-sm);
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+
 /* A plain text note on a step card, such as a Required line that is not a valid declaration. */
 .review-step__note {
   font-size: var(--text-sm);

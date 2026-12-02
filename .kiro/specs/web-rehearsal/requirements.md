@@ -67,7 +67,7 @@ the revision it names. On a result screen the bar SHALL show the revision id of 
 viewed run, not the revision id of the latest parse.
 
 **US-W1.9** The runbook title in the report SHALL be the first level-one heading
-(`# Title`) that is outside a fenced code block. A line that starts with a hash and a
+(`# Title`, with up to three leading spaces as in engine US-1.9) that is outside a fenced code block. A line that starts with a hash and a
 space inside a fence is code and SHALL NOT become the title. When there is no such
 heading the title is "Untitled runbook".
 
@@ -85,12 +85,14 @@ range.
 **US-W2.2** When a step is displayed, the app SHALL propose dependencies extracted
 by the dependency extractor (a pure function in `apps/web`, not in the engine). The
 extractor SHALL scan only declaration lines. A declaration is a line that starts with
-`Required:` after optional spaces or tabs, outside a fenced code block, followed by one
+`Required:` (in any letter case) after optional horizontal white space, outside a fenced code block, followed by one
 or more items, each a backtick-quoted name followed by `(resource)` or `(assumption)`,
 separated by commas, with nothing else on the line except white space and one optional
-full stop at the end. A Required line may be indented with spaces or tabs, which is how
-it is written under a list item step, and it is read as a declaration. In a Required
-line any horizontal white space is a separator, not only space and tab: after the colon
+full stop at the end. A Required line may be indented with horizontal white space (the
+class named next), which is how
+it is written under a list item step, and it is read as a declaration. A pasted
+no-break space before `Required:` is indentation, not a reason to skip the line. In a Required
+line any horizontal white space is a separator, not only space and tab: before the word, after the colon
 (at least one is needed), between the closing backtick and the bracket, around commas
 and before the end of the line. That includes the no-break space (U+00A0) and the other
 Unicode space separators (U+1680, U+2000 to U+200A, U+202F, U+205F, U+3000), because a
@@ -103,16 +105,17 @@ item, such as "Required: ignore the retired example `old-cache` (resource).", is
 declaration and proposes nothing. It SHALL record the source line number of every
 proposal.
 
-A line that starts with `Required:` (after optional spaces or tabs) outside a fence but
-is not a valid declaration SHALL NOT vanish silently, because a typing mistake would
+A line that starts with `Required:` (after optional horizontal white space) outside a
+fence but is not a valid declaration SHALL NOT vanish silently, because a typing mistake would
 hide a real requirement. A pure function next to the extractor
 (`findMalformedRequiredLines`) returns the document line numbers of such lines for a
 step, and the step card in review SHALL show one plain text note for each, naming the
 line number. The note needs no state.
 
 A line outside a fence where `Required:` comes after a list marker (`-`, `*`, `+` or a
-number with a point or closing bracket, then a space) or after a quote marker (`>`) at
-the start of the line is not read as a declaration. It SHALL NOT vanish silently either:
+number with a point or closing bracket, then horizontal white space, a no-break space
+included) or after a quote marker (`>`) at the start of the line is not read as a
+declaration. It SHALL NOT vanish silently either:
 a second pure function (`findMarkedRequiredLines`) returns those line numbers, and the
 step card SHALL show a plain text note for each that says the line was not read as a
 declaration because of the marker and how to write it (start the line with `Required:`,
@@ -128,7 +131,18 @@ character after the fence characters means the line is not a closer, in
 after a top level list marker, as in a line that is a hyphen, a space, three tildes and
 the word text. Both scanners SHALL see that opener. The list item is still a step. The
 closing fence of such a block may be indented by up to the width of the marker and the
-spaces after it, plus three spaces. Lines inside are code: they start no step and a
+spaces after it, plus three spaces. The width of a marker counts a tab as running to
+the next tab stop of four columns, so a hyphen, a tab and three tildes has its content
+at column four and its closer may be indented up to seven spaces. A fence that opened
+inside a list item ends without a closer when a line that is not blank starts left of
+the content column of that list item: that line is outside the fence and is read
+normally, so a heading there is a step and a Required line there is read. A fence can
+also open on a continuation line of a top level list item, indented from the content
+column of the item by up to three spaces, as in a hyphen, a space and the word Example,
+then a line of four spaces and three tildes. It closes by the same rules as a fence
+opened after the marker. A heading that is a step (engine US-1.9: two or three
+hashes after up to three spaces) ends the list item it stands in, so a later indented
+line is not read against that item. Lines inside are code: they start no step and a
 `Required:` line there proposes nothing. A line that starts with three or more
 backticks and has another backtick later on the same line is not a fence opener
 (CommonMark 4.5: the info string of a backtick fence cannot contain a backtick), so a
@@ -147,6 +161,28 @@ Deliberate rule: a `Required:` line that starts a line outside a fence counts as
 declaration even when it sits inside a code span that runs over several lines. That
 errs on the side of blocking, which is the safe side, and reading code spans across
 lines could hide a real requirement. An example of the syntax belongs in a fence.
+
+**US-W2.2b** Every Required line is accounted for. A Required line is a line that, after
+any leading horizontal white space (the class of US-W2.2: space, tab, no-break space and
+the other Unicode space separators) and any number of list markers and quote markers
+with their white space, continues with `Required:` in any letter case. This is tested on
+every line of the whole document: before the first step, inside steps, and inside what
+the scanner takes for a code fence. Each such line SHALL end up as exactly one of two
+things: (a) read as a declaration, so its items are proposals of a step with that source
+line, or (b) named by its line number in a plain text note on the review screen that says
+why it was not read. There are four reasons, each with its own wording in `copy.ts`: the
+line is not a valid declaration; `Required:` comes after a list or quote marker; the line
+is before the first step and so belongs to no step; the line is inside a code fence and
+was read as code, and the note names the line that opened the fence. When a line fits
+more than one reason, the first of these wins: inside a fence, before the first step,
+after a marker, not valid. One pure function in `apps/web/src/extractor`
+(`requiredLineNotes`) takes the document text and the parsed steps and returns the notes
+with line number and reason. Notes of the reasons not valid and marker belong to a step
+and show on that step card. Notes for lines before the first step and the fence notes show
+above the step list, next to the unclosed fence note, and they show also when no step was
+found. The notes are computed once per document and step list, not on every render. A
+document read as a whole never gives a Required line both a proposal and a note. The two
+fixtures give no note at all.
 
 **US-W2.3** When the extractor proposes a dependency name, the name SHALL be a
 substring that appears literally in the step's `bodyText`. The extractor SHALL NOT
@@ -286,6 +322,10 @@ The invariant behind this: a run may end in "All steps completed" only if every
 confirmed requirement of the current revision was ticked by the user, or came from the
 sample scenario of an unchanged fixture, and was visible as ticked on the scenario
 screen.
+
+**US-W3.8** `TOGGLE_RESOURCE` and `TOGGLE_ASSUMPTION` SHALL change nothing unless the
+stage is the scenario stage and the name with that kind is a confirmed dependency of a
+reviewed step, so a tick can only be made where it is seen.
 
 ---
 

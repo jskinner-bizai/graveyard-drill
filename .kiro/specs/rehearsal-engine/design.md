@@ -168,11 +168,22 @@ Design note: SHA-256 gives collision resistance sufficient for the product's pur
      then one or more spaces). The opener rules above apply to the text after the
      marker. The line is still a step boundary. The closer of that block may have up to
      marker width (marker plus the spaces after it) plus three leading spaces (T-15, S5).
+   - Widths are columns: a tab runs to the next tab stop of four columns, in the marker
+     width and in the indentation of a closer. A hyphen, a tab and three tildes has its
+     content at column four and a closer indented up to seven spaces (T-16, U2a).
+   - The scanner remembers the content column of the current top level list item. A
+     line that is not blank and starts left of it, or a step heading, ends the item. A
+     fence opener on a continuation line of the item, indented from the content column
+     by zero to three columns, opens a fence bound to the item (T-16, U2c).
+   - A fence bound to a list item (opened after the marker or on a continuation line)
+     also ends without a closer at a line that is not blank and starts left of the
+     content column. That line is outside the fence and is read normally (T-16, U2b).
    - An unclosed fence runs to end of document.
    - Lines inside a fence are skipped for step detection (but are retained in
      bodyText verbatim).
 4. Outside a fence, identify step boundaries: a step starts at any ATX heading
-   (`##` or `###`) or a top-level (not indented) ordered or unordered list item.
+   (`##` or `###`) with up to three leading spaces (four or more is not a heading,
+   T-16, U3) or a top-level (not indented) ordered or unordered list item.
    Nested and indented list items belong to the enclosing step.
 5. Each step spans from its start line to the line before the next step (or end of
    file).

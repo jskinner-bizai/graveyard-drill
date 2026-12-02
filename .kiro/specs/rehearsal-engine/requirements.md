@@ -52,6 +52,24 @@ the marker. The list item is still a step, with the text after the marker as its
 The closing fence of such a block may be indented by up to the width of the marker and
 the spaces after it, plus three spaces. Lines inside the block start no step.
 
+The width of a marker is counted in columns, with a tab running to the next tab stop of
+four columns. A hyphen, a tab and three tildes has its content at column four, so the
+closer of that block may be indented up to seven spaces. A fence that opened inside a
+list item (after its marker, or on one of its continuation lines) ends without a closer
+when a line that is not blank starts left of the content column of that list item. That
+line is outside the fence and is read normally: a heading there is a step. A fence can
+also open on a continuation line of a top level list item, indented from the content
+column of the item by zero to three columns, as in a hyphen, a space and the word
+Example, then a line of four spaces and three tildes. Its closer may be indented up to
+the content column plus three. A heading that is a step boundary ends the list item it
+stands in, so a later indented line is not read against that item. A tab in the
+indentation of a closer counts to the next tab stop of four columns too.
+
+**US-1.9:** A step boundary outside a fence is an ATX heading of level two or three
+(`##` or `###`, then white space and the title) with up to three leading spaces, as in
+CommonMark, or a top level list item at the left edge. A line with four or more leading
+spaces before the hashes is not a heading and starts no step.
+
 **US-1.8:** When the input text contains CRLF, lone CR, or LF line endings (or any
 mix), the parser SHALL split on all three patterns. The resulting step ids, titles,
 and source line ranges SHALL be identical to those produced from the same logical

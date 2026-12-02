@@ -263,8 +263,10 @@ describe("R11: names such as __proto__ work as toggle keys", () => {
 
   for (const name of NAMES) {
     it(`${name}: one click ticks it and it survives the removal of another resource`, () => {
+      // Changed in T-W26 (U7): a toggle changes something only on the scenario stage, so
+      // the test opens the scenario screen before each click.
       const doc = lines("## S", `Required: \`${name}\` (resource), \`other\` (resource)`, "");
-      let s = dispatch(review(doc), { type: "TOGGLE_RESOURCE", name });
+      let s = dispatch(review(doc), { type: "ADVANCE_TO_SCENARIO" }, { type: "TOGGLE_RESOURCE", name });
       expect(getToggle(s.scenarioResources, name)).toBe(true);
       expect(selectCurrentScenario(s).availableResources).toEqual([name]);
 
@@ -275,8 +277,8 @@ describe("R11: names such as __proto__ work as toggle keys", () => {
       s = dispatch(s, { type: "ADVANCE_TO_SCENARIO" }, { type: "RUN_REHEARSAL" });
       expect(lastRun(s).trace.outcome).toBe("completed");
 
-      // A second click unticks it.
-      s = dispatch(s, { type: "TOGGLE_RESOURCE", name });
+      // A second click on the scenario screen unticks it.
+      s = dispatch(s, { type: "RETURN_TO_REVIEW" }, { type: "ADVANCE_TO_SCENARIO" }, { type: "TOGGLE_RESOURCE", name });
       expect(getToggle(s.scenarioResources, name)).toBe(false);
     });
   }
