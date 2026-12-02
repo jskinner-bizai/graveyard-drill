@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- A favicon cannot read CSS variables, so this one file holds raw colour values.
+       They are copied from tokens.css: color-bg #0a0c0f, color-headstone #2a3340,
+       color-headstone-top #3d4f61, color-lantern #e8c97a. -->
+  <rect width="64" height="64" rx="12" fill="#0a0c0f"/>
+  <path d="M16 56 V28 Q16 10 32 10 Q48 10 48 28 V56 Z" fill="#2a3340" stroke="#3d4f61" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="32" cy="34" r="5" fill="#e8c97a"/>
+</svg>
