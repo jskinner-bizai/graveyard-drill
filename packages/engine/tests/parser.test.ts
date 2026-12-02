@@ -190,4 +190,22 @@ describe("parseRunbook", () => {
     expect(runbook.steps[0]!.title).toBe("Parent step");
     expect(runbook.steps[1]!.title).toBe("Top-level unordered step");
   });
+
+  // R1: a code span line is not a fence opener (CommonMark 4.5).
+  it("a step heading after a backtick code span line is still found", () => {
+    const text = ["## Open", "```quiet mode```", "## Next", "body"].join("\n");
+    const runbook = parseRunbook(text);
+    expect(runbook.steps.map((s) => s.title)).toEqual(["Open", "Next"]);
+    expect(runbook.steps[1]!.id).toBe("step-3");
+  });
+
+  it("a backtick opener with an info string and no later backtick still opens a fence", () => {
+    const text = ["## Open", "```quiet mode", "## inside", "```", "## Next"].join("\n");
+    expect(parseRunbook(text).steps.map((s) => s.title)).toEqual(["Open", "Next"]);
+  });
+
+  it("a tilde fence may have backticks after the tildes", () => {
+    const text = ["## Open", "~~~ `info`", "## inside", "~~~", "## Next"].join("\n");
+    expect(parseRunbook(text).steps.map((s) => s.title)).toEqual(["Open", "Next"]);
+  });
 });

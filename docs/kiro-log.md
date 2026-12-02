@@ -1218,3 +1218,73 @@ Tests, `apps/web/tests`:
 **Not verified:** no check was run in this session. The built app is to be looked at again for the dead step panel and for an earlier run with a long document.
 
 **Checks run after this session (by hand, 2026-12-02, 11:19 AM):** the session ran from 11:13 AM to 11:18 AM. The Stop hook found 1 failing web test at the first stop (the new check that every class name has a CSS rule) and handed it back; it was fixed in the session. Checks afterwards: npm install ok, typecheck clean, 77 engine tests passing, 514 web tests passing, build clean.
+
+---
+
+## 2026-12-02 (fifth session)
+
+**Surface:** Kiro CLI chat, model Auto. No shell access in this session; every change is a static file edit. Four shell calls were attempted at the start and were refused, so nothing came from them. Nothing below was run.
+
+**Prompt summary:** User gave the state of commit 7ef58ca (checks on 2026-12-02, 1:47 PM: npm install ok, typecheck clean, 77 engine tests and 514 web tests passing, build clean) and the second outside review of d2793eb..7ef58ca, verdict FAIL. Three more paths still ended in "All steps completed" without a required confirmation, and one of them was a regression from the third session. The ask: fix twelve items R1 to R12, spec first, tasks T-W24 and T-14, then code, then a regression test per item. `docs/reviews/2026-12-02-review-fixes.md` was read and not edited. `tools/verify-on-stop.mjs`, `scripts/house-rules.mjs` and `.kiro/hooks` were not touched.
+
+**The second outside review came back FAIL.** One line per item:
+
+- R1 (P1, regression): a backtick line with another backtick later on it (a code span) was taken for an unclosed fence opener, so the extractor skipped the real `Required:` line after it and the run completed with no requirement. `apps/web/src/fences.ts` and `parseFenceOpen` in `packages/engine/src/parser.ts` now refuse a backtick opener whose rest of line has a backtick (CommonMark 4.5). A tilde opener may still have backticks after it.
+- R2 (P1): the rename form in `ReviewStage.tsx` pointed at a row by array index, so removing an earlier row moved it onto the next dependency and Save merged C into B. The form now holds the name and kind it was opened on, looks that dependency up again on Save, and closes without a dispatch when it is gone. I also derive the state during render, so a form for a vanished dependency is cleared.
+- R3 (P1): a tick survived for a name that only had an open proposal on another step, so a rename away and back finished the run. `pruneToggles` in `reducer.ts` now keeps a toggle only for a name and kind that is confirmed on some step. `SUBMIT_IMPORT` still seeds from proposals and confirmed names, because a fixture seeds its sample scenario before anything is accepted.
+- R4 (P2): an earlier blocked run showed only the lines around the passage. `DeadStepStage.tsx` adds a closed `details` element with the full numbered text when `viewingRun` is set, and nothing on the latest run. Summary text `SOURCE_FULL_TEXT_SUMMARY` in `copy.ts`, rules in `DeadStepStage.css`.
+- R5 (P2): a name and kind token anywhere after `Required:` became a proposal. `dependencyExtractor.ts` now parses the whole line as items separated by commas, with an optional last full stop and nothing else. New `findMalformedRequiredLines` returns the line numbers of other `Required:` lines outside fences, and each shows as a note on the step card (`REVIEW_MALFORMED_REQUIRED`, rule `.review-step__note`).
+- R6 (spec only): US-W2.4 and US-W2.9 now say what the app does: an open proposal is accepted, a confirmed dependency is renamed or removed, a proposal never accepted takes no part in a run, Accept all accepts open proposals. The code agreed, so no code changed for this item.
+- R7: Accept on the later of two identical declarations showed the earlier line. `ACCEPT_DEPENDENCY` has an optional `sourceLine`, the review row sends it and the reducer uses the proposal with that line. Accept all keeps the first line.
+- R8 (spec only): the T-6 report test sub-step in `rehearsal-engine/tasks.md` named `blockedAt.stepId`. It now says number, title and lines.
+- R9: both clipboard failure tests in `reviewFindings.test.tsx` now assert the visible status text equals `REPORT_STATUS_COPY_FAILED` and the live region equals `ANNOUNCE_COPY_FAILED`.
+- R10: a late copy reported on the wrong run. `ReportPanel.tsx` keeps `{ run, text }`, shows it only for that run, drops a clipboard answer when the viewed run changed or the panel was unmounted (a result screen swap), and keeps the timeout in a ref cleared on a new action, a run change and unmount.
+- R11: the toggle maps were plain objects keyed by typed names, so `__proto__` read as an inherited value and was lost on prune. New `session/toggles.ts` (`getToggle`, `withToggle`, `mapFromNames`, `pruneToNames`) reads own properties and defines own properties. The reducer, `ScenarioStage.tsx` and the fixture seeding use it. The state shape is unchanged (`Record<string, boolean>`).
+- R12: the review screen showed no step count, and the zero step guidance left out `1)`. `ReviewStage.tsx` shows `REVIEW_STEP_COUNT` under the heading (rule `.review-stage__step-count`), and `REVIEW_NO_STEPS` names the closing bracket marker.
+
+**Which item was a regression, and why the tests did not catch it:** R1. At d2793eb the extractor did not look at fences, so the run blocked on `gate`. The third session added `fences.ts` and the extractor began to skip fenced lines, and with it the wrong opener rule. Every test written for that fix used a fence that is really a fence (an info string with no backtick, or a tilde fence, or an unclosed fence) and none used a line that starts with backticks and has a backtick later. The engine parser had the same rule since an earlier session, with the same gap in its tests, and the engine only uses the rule to find step headings, so nothing observable broke there until the extractor started to rely on the same rule for a requirement. The new tests use the code span line in the fence helper, the extractor, the engine parser, a property over generated span lines in both packages, and the run that blocks on `gate`.
+
+**Spec, in the order written:** the rehearsal-engine `requirements.md` (US-1.7) and `tasks.md` (T-6 sub-step, new T-14) first, then the engine parser and `design.md`; for the web, `requirements.md` (US-W1.6, W2.2, W2.2a, W2.4, W2.5, W2.9, W2.11, W3.7, W6.3, new W7.7) after part of the code was already written, then `design.md` and `tasks.md` (T-W24). So the order was not strictly spec first for the web side.
+
+**Files changed**
+
+Spec and docs:
+- `.kiro/specs/web-rehearsal/requirements.md`, `design.md`, `tasks.md`: as above. T-W24 and T-14 have one sub-step per item. Their Verify sub-steps are unticked.
+- `.kiro/specs/rehearsal-engine/requirements.md`, `design.md`, `tasks.md`: as above.
+- `docs/kiro-log.md`: this entry.
+
+Engine:
+- `packages/engine/src/parser.ts`: `parseFenceOpen` and the header comment.
+- `packages/engine/tests/parser.test.ts`: three new cases (heading after a code span line, backtick opener with a clean info string, tilde opener with backticks).
+- `packages/engine/tests/fenceOpener.test.ts`: new. Two properties over generated lines.
+
+Web source, `apps/web/src`:
+- `fences.ts`: R1.
+- `extractor/dependencyExtractor.ts`: R5 (rewritten around `parseDeclaration`).
+- `session/toggles.ts`: new, R11. `session/reducer.ts`: R3, R7, R11. `session/types.ts`: optional `sourceLine` on `ACCEPT_DEPENDENCY`.
+- `stages/ReviewStage.tsx`, `stages/ReviewStage.css`: R2, R5, R7, R12. Confirmed rows are keyed by kind and name.
+- `stages/ScenarioStage.tsx`: R11.
+- `stages/DeadStepStage.tsx`, `stages/DeadStepStage.css`: R4.
+- `components/ReportPanel.tsx`: R10.
+- `copy.ts`: `SOURCE_FULL_TEXT_SUMMARY`, `REVIEW_STEP_COUNT`, `REVIEW_MALFORMED_REQUIRED`, and the new `REVIEW_NO_STEPS` wording.
+
+Web tests, `apps/web/tests`:
+- `secondReview.test.ts`: new. Reducer, selector and extractor level tests for R1, R2, R3, R5, R7 and R11.
+- `secondReview.test.tsx`: new. Rendered tests for R1, R2, R3, R4, R5, R7, R10, R11 and R12.
+- `reviewFindings.test.tsx`: the two clipboard failure tests (R9), and two imports.
+
+**Tests that pinned changed behaviour:** the two clipboard failure tests (R9, the change asked for). No other existing test was changed. I did not open every test, so one may pin the old `REVIEW_NO_STEPS` wording, a `Required:` line with prose after the declaration, or the rows of `PALETTE_PAIRS` against the new CSS. The Stop hook will show them.
+
+**Could not fix, or not checked**
+- Nothing was run: no typecheck, no test, no build. I checked by reading that the R2, R3, R10 and R1 rendered tests would fail on the old code. The R2 reducer level test passes on the old code too, because the old bug was in the component (the index), not in the reducer. It pins the end state. The failing test is the rendered one.
+- I could not list directories, so I did not find the existing fence property tests. The generator of P-11 in `packages/engine/tests/properties.test.ts` and any fence test in `apps/web/tests` were not opened. The new property tests cover the code span line in both packages, but I do not know whether the old generators can produce it.
+- The "dependency is gone when Save is pressed" path of R2 cannot be reached through the interface (a row that has its form open has no Remove button), so it has the render time guard and the check in the Save handler but no rendered test.
+- R3 changes what an open proposal's fixture-seeded toggle does after a remove or a rename on another dependency: it is dropped, because it is not a confirmed dependency yet. Accepting it later starts it unchecked. This follows the rule as written. I did not check whether a flow through a fixture depends on the seed surviving.
+- R4: the new `details` repeats the passage lines inside its text, so a test that looks up a single line of an earlier blocked run by text could now match two elements. I did not open `App.test.tsx` or `DeadStepStage.test.tsx` to check.
+- R10 drops the announcement as well as the visible text when the clipboard answer arrives for another run. That is my reading of "tie the feedback to the run that started the copy".
+- No browser view, no 360px measurement. The `details` element and the note on the step card have no contrast row of their own. They use `--color-text-primary` and the surface and background colours that already have rows.
+- Not changed, as asked: the double parse on the import screen, the Stop hook state file for events without a session id, and the session ids in `docs/hook-runs.jsonl`.
+
+**Not verified:** no check was run in this session. `npm run typecheck`, `npm test` and `npm run build` are to be run, and the Stop hook is expected to run the first two at the end of the session. The Verify sub-steps of T-W24 and T-14 are unticked.
+
+**Checks run after this session (by hand, 2026-12-02, 2:08 PM):** the session ran from 1:58 PM to 2:07 PM. The Stop hook ran the typecheck and the tests at the first stop and both passed (82 engine tests, 546 web tests), so nothing was handed back. Checks afterwards: npm install ok, typecheck clean, 82 engine tests passing, 546 web tests passing, build clean. A headless Chromium walk of the built app at 1280, 900 and 360 pixels wide, 17 screens each, finished with no errors, no console messages, no request leaving the page and no horizontal scroll. The walk does not open the new details element or type a malformed Required line, so those two rest on the rendered tests.

@@ -44,7 +44,10 @@ highlighted as executable.
 
 **US-W1.6** When the document is displayed, the app SHALL show the step count
 returned by the parser below or near the revision id. While the text in the text area
-differs from the text of that revision, US-W1.8 applies instead.
+differs from the text of that revision, US-W1.8 applies instead. The review screen
+SHALL show the count too, directly under its heading ("3 steps parsed."), and it stays
+after steps are accepted or reviewed. It is the number of steps the parser found in the
+shown revision, not a count of steps still waiting.
 
 **US-W1.7** When the app is first loaded with no prior state, it SHALL present the
 import screen and not any later stage.
@@ -77,24 +80,45 @@ range.
 
 **US-W2.2** When a step is displayed, the app SHALL propose dependencies extracted
 by the dependency extractor (a pure function in `apps/web`, not in the engine). The
-extractor SHALL scan only lines of the form `Required: ` followed by one or more
-backtick-quoted names each followed by either `(resource)` or `(assumption)`. It
-SHALL record the source line number of every proposal.
+extractor SHALL scan only declaration lines. A declaration is a line that starts with
+`Required:` at the left edge, outside a fenced code block, followed by one or more
+items, each a backtick-quoted name followed by `(resource)` or `(assumption)`,
+separated by commas, with nothing else on the line except spaces and one optional full
+stop at the end. The extractor SHALL validate the whole line before it proposes
+anything from it. Prose that mentions an item, such as "Required: ignore the retired
+example `old-cache` (resource).", is not a declaration and proposes nothing. It SHALL
+record the source line number of every proposal.
+
+A line that starts with `Required:` outside a fence but is not a valid declaration
+SHALL NOT vanish silently, because a typing mistake would hide a real requirement. A
+pure function next to the extractor (`findMalformedRequiredLines`) returns the
+document line numbers of such lines for a step, and the step card in review SHALL
+show one plain text note for each, naming the line number. The note needs no state.
 
 **US-W2.2a** The extractor SHALL ignore every line inside a fenced code block, using
 the same fence rule as the engine parser (three or more backticks or tildes opens a
 fence, the same character at least as many times closes it, an unclosed fence runs to
-the end of the document). A `Required:` line inside a fence is code, not a proposal.
+the end of the document). A line that starts with three or more backticks and has
+another backtick later on the same line is not a fence opener (CommonMark 4.5: the info
+string of a backtick fence cannot contain a backtick), so a code span line opens no
+fence and a `Required:` line after it is still read. A tilde fence may have backticks
+after the tildes. A `Required:` line inside a fence is code, not a proposal.
 
 **US-W2.3** When the extractor proposes a dependency name, the name SHALL be a
 substring that appears literally in the step's `bodyText`. The extractor SHALL NOT
 invent names that are not present in the step text.
 
 **US-W2.4** When a proposed dependency is shown, the user SHALL be able to accept
-it (add it to the step's confirmed dependency list), remove it (discard the proposal),
-rename it (change the name string while keeping the kind), or add a new dependency by
-hand (enter a name and select resource or assumption). Rename and add-dependency are
+it (add it to the step's confirmed dependency list). A confirmed dependency can be
+removed (a proposal it came from is then discarded), renamed (change the name string
+while keeping the kind). The user can also add a new dependency by hand (enter a name
+and select resource or assumption). An open proposal row offers Accept only. A
+proposal that is never accepted takes no part in a run. Rename and add-dependency are
 inline forms inside the step card, not modal dialogs.
+
+An open rename form is bound to the name and kind of the dependency it was opened on,
+not to its position in the list. Removing or adding another row does not move it. If
+that dependency is gone when the form is saved, the form closes and nothing changes.
 
 Every dependency action (accept, remove, rename, and the scenario toggles) SHALL
 identify a dependency by its name and its kind together. A step can hold a resource
@@ -111,7 +135,10 @@ user discarded. The dispositions are kept while the revision stays the same.
 **US-W2.5** When the user accepts a dependency, the step view SHALL show it with
 its kind label ("resource" or "assumption") and the source line the proposal came from.
 The line stays on the confirmed row after "Accept" and after "Accept all proposed", and
-moves with the dependency when it is renamed. A dependency added by hand has no source
+moves with the dependency when it is renamed. When a step holds two identical
+declarations (same name and kind) on different lines, "Accept" on a row SHALL carry the
+source line of the row that was clicked, and the confirmed row SHALL show that line.
+"Accept all proposed" keeps the first line. A dependency added by hand has no source
 line and shows none.
 
 **US-W2.6** When the review stage is shown, the app SHALL display how many steps are
@@ -127,8 +154,9 @@ list.
 array of `ProposedDependency` items produced by `extractDependencies`.
 
 **US-W2.9** When the review stage is shown, the app SHALL display an "Accept all
-proposed" button that accepts every proposal on every step and marks every step
-reviewed in one action, so that a fixture runbook can advance from import to rehearsal
+proposed" button that accepts every open proposal on every step (a proposal the user
+discarded is not open) and marks every step reviewed in one action, so that a fixture
+runbook can advance from import to rehearsal
 in three clicks (load fixture, accept all, run rehearsal).
 
 **US-W2.10** When a step card is shown, a dependency group label ("Proposed" or
@@ -138,8 +166,8 @@ proposed" a step card shows no "Proposed" label.
 
 **US-W2.11** When the parser finds no step, the review screen SHALL say so, say what
 counts as a step (a heading of level two or three, `##` or `###`, or a list item that
-starts at the left edge with `-`, `*`, `+` or a number and a point, outside fenced code
-blocks), and offer an "Edit runbook" button that returns to the import screen with the
+starts at the left edge with `-`, `*`, `+` or a number followed by a point or a closing
+bracket (`1.` or `1)`), outside fenced code blocks), and offer an "Edit runbook" button that returns to the import screen with the
 text kept. The lantern SHALL rest on that button. The user is never left on a screen
 with no way back.
 
@@ -178,14 +206,19 @@ toggles, the app SHALL enable a "Run rehearsal" button.
 `revisionId`, and SHALL advance to the rehearsal view.
 
 **US-W3.7** Scenario toggles are stored by dependency name and kind. They survive
-`RETURN_TO_IMPORT`, `RETURN_TO_REVIEW`, and a subsequent `SUBMIT_IMPORT`, but a toggle
-is kept only while that name and kind is still required by some step (confirmed, or an
-open proposal) in the current revision. When the last requirement for a name and kind
-goes away (remove, or rename away), its toggle is dropped at once. A name that comes
+`RETURN_TO_IMPORT`, `RETURN_TO_REVIEW`, and a subsequent `SUBMIT_IMPORT`. After a
+remove or a rename, a toggle is kept only while that name and kind is a confirmed
+dependency of some step in the current revision. An open proposal is not a checkbox and
+is not run, so it keeps no toggle alive. When the last confirmed requirement for a name
+and kind goes away (remove, or rename away), its toggle is dropped at once, even if
+another step still holds an unaccepted proposal for it. A name that comes
 back later starts unchecked, so a confirmation never returns by itself. A dependency
 name that is new after editing a document starts as unavailable or unconfirmed.
 Renaming a dependency in the review stage counts as removing the old name and adding
-the new one. A resource and an assumption with the same name are two toggles.
+the new one. A resource and an assumption with the same name are two toggles. Any name
+the user typed works as a toggle key, including `__proto__`, `constructor` and
+`toString`: one click ticks it, and it keeps its tick when a different dependency is
+removed.
 
 ---
 
@@ -321,7 +354,11 @@ run entry.
 1. When the user selects a prior run, the app SHALL display that run's own document
 snapshot and its own highlighted source passage, never the current text. A completed
 run SHALL show the stored text too: when an earlier run is viewed, the result screen
-SHALL render the full numbered text of that run's revision. Anything on a result screen
+SHALL render the full numbered text of that run's revision. The dead step screen of an
+earlier blocked run keeps its highlighted passage exactly as on the latest run, and
+below it adds the full numbered text of that run inside a native `details` element that
+is closed by default, with its summary text from `copy.ts`. The latest run's dead step
+screen has no such element. Anything on a result screen
 that names a revision SHALL use the viewed run's revision id.
 
 **US-W6.4** When the user selects a prior run from the history list, the app SHALL
@@ -367,6 +404,11 @@ message ("Copied." or "Downloaded.") that disappears after a short delay.
 **US-W7.6** When the clipboard write is rejected or the Clipboard API is not
 available, the app SHALL say so on screen and in the live region and say that the report
 can still be downloaded. A failed copy is never silent.
+
+**US-W7.7** The status message of a report action, its announcement and its timeout
+belong to the run that started the action. When the clipboard write settles after the
+user has switched to another run, the app SHALL show and announce nothing for it, and
+the message and its timeout are cleared when the viewed entry changes.
 
 ---
 

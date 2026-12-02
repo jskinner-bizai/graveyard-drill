@@ -28,11 +28,14 @@ import {
   DEP_KIND_TAG,
   REVIEW_SOURCE_LINE,
   REVIEW_NO_STEPS,
+  REVIEW_MALFORMED_REQUIRED,
+  REVIEW_STEP_COUNT,
   REVIEW_BTN_BACK,
   SOURCE_DOCUMENT_HEADING,
   STEP_ID_TAG,
 } from "../copy.js";
 import { LineGutter } from "../components/LineGutter.js";
+import { findMalformedRequiredLines } from "../extractor/dependencyExtractor.js";
 import {
   selectAllReviewed,
   selectConfirmedLine,
@@ -54,31 +57,42 @@ interface StepCardProps {
 }
 
 function StepCard({ rs, index, dispatch }: StepCardProps): JSX.Element {
-  const [renamingIdx, setRenamingIdx] = useState<number | null>(null);
+  // The rename form is bound to the dependency it was opened on (name and kind), never
+  // to a position in the list, so removing or adding another row cannot move it onto a
+  // different dependency (R2). All other pending state here is a text value or a kind
+  // choice for the add form, and none of it points at a row.
+  const [renaming, setRenaming] = useState<Dependency | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [addName, setAddName] = useState("");
   const [addKind, setAddKind] = useState<"resource" | "assumption">("resource");
 
   const stepId = rs.parsed.id;
 
-  function handleAcceptProposal(dep: Dependency): void {
-    dispatch({ type: "ACCEPT_DEPENDENCY", stepId, dep });
+  // If the dependency the form was opened on is gone, the form goes with it.
+  if (renaming !== null && !rs.confirmed.some((d) => d.name === renaming.name && d.kind === renaming.kind)) {
+    setRenaming(null);
+  }
+
+  function handleAcceptProposal(dep: Dependency, sourceLine: number): void {
+    dispatch({ type: "ACCEPT_DEPENDENCY", stepId, dep, sourceLine });
   }
 
   function handleRemoveConfirmed(dep: Dependency): void {
     dispatch({ type: "REMOVE_DEPENDENCY", stepId, dep });
   }
 
-  function handleStartRename(idx: number, currentName: string): void {
-    setRenamingIdx(idx);
-    setRenameValue(currentName);
+  function handleStartRename(dep: Dependency): void {
+    setRenaming({ name: dep.name, kind: dep.kind });
+    setRenameValue(dep.name);
   }
 
-  function handleConfirmRename(idx: number): void {
-    const dep = rs.confirmed[idx];
-    if (dep === undefined) return;
-    if (renameValue.trim().length === 0) {
-      setRenamingIdx(null);
+  function handleConfirmRename(): void {
+    if (renaming === null) return;
+    // The original dependency must still be there. If not, close the form and change
+    // nothing.
+    const dep = rs.confirmed.find((d) => d.name === renaming.name && d.kind === renaming.kind);
+    if (dep === undefined || renameValue.trim().length === 0) {
+      setRenaming(null);
       return;
     }
     dispatch({
@@ -87,7 +101,7 @@ function StepCard({ rs, index, dispatch }: StepCardProps): JSX.Element {
       oldName: dep.name,
       newDep: { name: renameValue.trim(), kind: dep.kind },
     });
-    setRenamingIdx(null);
+    setRenaming(null);
   }
 
   function handleAdd(): void {
@@ -107,6 +121,9 @@ function StepCard({ rs, index, dispatch }: StepCardProps): JSX.Element {
   // only when its group has at least one dependency, so after Accept all there is no
   // empty "Proposed" label above "Confirmed".
   const openProposals = selectOpenProposals(rs);
+  // Lines that start with Required: but are not a valid declaration propose nothing, so
+  // each is named here and a typing mistake cannot hide a real requirement (US-W2.2).
+  const malformedLines = findMalformedRequiredLines(rs.parsed);
 
   return (
     <div className="review-step">
@@ -119,6 +136,12 @@ function StepCard({ rs, index, dispatch }: StepCardProps): JSX.Element {
         <p className="review-step__status review-step__status--unreviewed">{REVIEW_UNREVIEWED}</p>
       )}
 
+      {malformedLines.map((line) => (
+        <p key={line} className="review-step__note">
+          {REVIEW_MALFORMED_REQUIRED(line)}
+        </p>
+      ))}
+
       {openProposals.length > 0 && (
         <div className="review-step__deps">
           <strong className="review-step__proposal-label">{REVIEW_PROPOSED}</strong>
@@ -130,7 +153,7 @@ function StepCard({ rs, index, dispatch }: StepCardProps): JSX.Element {
               <button
                 type="button"
                 className="btn"
-                onClick={() => handleAcceptProposal({ name: p.name, kind: p.kind })}
+                onClick={() => handleAcceptProposal({ name: p.name, kind: p.kind }, p.sourceLine)}
               >
                 {REVIEW_BTN_ACCEPT}
               </button>
@@ -142,9 +165,9 @@ function StepCard({ rs, index, dispatch }: StepCardProps): JSX.Element {
       {rs.confirmed.length > 0 && (
         <div className="review-step__deps">
           <strong className="review-step__confirmed-label">{REVIEW_CONFIRMED}</strong>
-          {rs.confirmed.map((d, di) => (
-            <div key={di} className="review-step__dep-row">
-              {renamingIdx === di ? (
+          {rs.confirmed.map((d) => (
+            <div key={`${d.kind}:${d.name}`} className="review-step__dep-row">
+              {renaming !== null && renaming.name === d.name && renaming.kind === d.kind ? (
                 <span className="review-step__rename-form">
                   <input
                     type="text"
@@ -155,14 +178,14 @@ function StepCard({ rs, index, dispatch }: StepCardProps): JSX.Element {
                   <button
                     type="button"
                     className="btn"
-                    onClick={() => handleConfirmRename(di)}
+                    onClick={handleConfirmRename}
                   >
                     {REVIEW_BTN_SAVE}
                   </button>
                   <button
                     type="button"
                     className="btn"
-                    onClick={() => setRenamingIdx(null)}
+                    onClick={() => setRenaming(null)}
                   >
                     {REVIEW_BTN_CANCEL}
                   </button>
@@ -186,7 +209,7 @@ function StepCard({ rs, index, dispatch }: StepCardProps): JSX.Element {
                   <button
                     type="button"
                     className="btn"
-                    onClick={() => handleStartRename(di, d.name)}
+                    onClick={() => handleStartRename(d)}
                   >
                     {REVIEW_BTN_RENAME}
                   </button>
@@ -257,6 +280,7 @@ export function ReviewStage({ dispatch, state }: ReviewStageProps): JSX.Element 
   return (
     <div className="review-stage">
       <h2 className="stage-heading">{REVIEW_HEADING}</h2>
+      <p className="review-stage__step-count">{REVIEW_STEP_COUNT(state.reviewedSteps.length)}</p>
 
       {noSteps && (
         <div className="review-stage__no-steps">

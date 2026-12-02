@@ -11,6 +11,19 @@
   color: var(--color-text-secondary);
 }
 
+.review-stage__step-count {
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+/* A plain text note on a step card, such as a Required line that is not a valid declaration. */
+.review-step__note {
+  font-size: var(--text-sm);
+  color: var(--color-text-primary);
+  margin-bottom: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
 .review-stage__actions {
   display: flex;
   gap: var(--space-3);

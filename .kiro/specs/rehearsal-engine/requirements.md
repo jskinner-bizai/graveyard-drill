@@ -36,7 +36,12 @@ first non-whitespace characters are three or more backticks or three or more til
 up to three leading spaces allowed), it SHALL NOT treat any line inside that fence as
 a step boundary. The fence closes on the next line that starts with the same fence
 character repeated at least as many times and nothing else but optional spaces. An
-unclosed fence runs to end of document.
+unclosed fence runs to end of document. A line that starts with three or more
+backticks and has another backtick later on the same line is not a fence opener
+(CommonMark 4.5: the info string of a backtick fence cannot contain a backtick), so
+a code span such as three backticks, the words quiet mode, three backticks, opens no
+fence and a step heading after it is still found. A tilde fence may have backticks
+after the tildes.
 
 **US-1.8:** When the input text contains CRLF, lone CR, or LF line endings (or any
 mix), the parser SHALL split on all three patterns. The resulting step ids, titles,

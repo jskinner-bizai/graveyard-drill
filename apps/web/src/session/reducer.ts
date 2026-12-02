@@ -11,6 +11,8 @@ import {
   DB_FAILOVER_SCENARIO,
 } from "../fixtures.js";
 import type { Action, HistoryEntry, ReviewedStep, SessionState } from "./types.js";
+import { getToggle, mapFromNames, pruneToNames, withToggle } from "./toggles.js";
+import type { ToggleMap } from "./toggles.js";
 import { selectCurrentScenario, selectCurrentSteps, selectOpenProposals, selectRunbookTitle } from "./selectors.js";
 
 export const initialState: SessionState = {
@@ -60,48 +62,27 @@ function addDep(list: Dependency[], dep: Dependency): Dependency[] {
   return list.some((d) => sameDep(d, dep)) ? list : [...list, dep];
 }
 
-// Keep only the toggles whose name is still required by some step in this revision.
-// A name that comes back later starts unchecked (US-W3.7).
-function pruneToggleMap(
-  existing: Record<string, boolean>,
-  requiredNames: string[]
-): Record<string, boolean> {
-  const required = new Set(requiredNames);
-  const result: Record<string, boolean> = {};
-  for (const [name, value] of Object.entries(existing)) {
-    if (required.has(name)) {
-      result[name] = value;
-    }
-  }
-  return result;
-}
-
+// Keep only the toggles whose name and kind is a confirmed dependency of some step in
+// this revision. An open proposal is not a checkbox and is not run, so it keeps no
+// toggle alive. A name that comes back later starts unchecked (US-W3.7).
 function pruneToggles(state: SessionState): SessionState {
   return {
     ...state,
-    scenarioResources: pruneToggleMap(
+    scenarioResources: pruneToNames(
       state.scenarioResources,
-      collectNamesFromProposalsAndConfirmed(state.reviewedSteps, "resource")
+      collectConfirmedNames(state.reviewedSteps, "resource")
     ),
-    scenarioAssumptions: pruneToggleMap(
+    scenarioAssumptions: pruneToNames(
       state.scenarioAssumptions,
-      collectNamesFromProposalsAndConfirmed(state.reviewedSteps, "assumption")
+      collectConfirmedNames(state.reviewedSteps, "assumption")
     ),
   };
 }
 
 // Merge scenario resource/assumption maps after a new parse.
 // Keep existing names, add new names as false, drop names no longer present.
-function mergeToggleMap(
-  existing: Record<string, boolean>,
-  newNames: string[]
-): Record<string, boolean> {
-  const result: Record<string, boolean> = {};
-  for (const name of newNames) {
-    const existingVal = existing[name];
-    result[name] = existingVal === true;
-  }
-  return result;
+function mergeToggleMap(existing: ToggleMap, newNames: string[]): ToggleMap {
+  return mapFromNames(existing, newNames);
 }
 
 // Build a new HistoryEntry from the current state and the trace result.
@@ -132,14 +113,14 @@ function buildHistoryEntry(
 // Seed scenario toggle maps from fixture sample scenario.
 function seedTogglesFromScenario(
   scenario: Scenario
-): { scenarioResources: Record<string, boolean>; scenarioAssumptions: Record<string, boolean> } {
-  const scenarioResources: Record<string, boolean> = {};
-  const scenarioAssumptions: Record<string, boolean> = {};
+): { scenarioResources: ToggleMap; scenarioAssumptions: ToggleMap } {
+  let scenarioResources: ToggleMap = {};
+  let scenarioAssumptions: ToggleMap = {};
   for (const name of scenario.availableResources) {
-    scenarioResources[name] = true;
+    scenarioResources = withToggle(scenarioResources, name, true);
   }
   for (const name of scenario.confirmedAssumptions) {
-    scenarioAssumptions[name] = true;
+    scenarioAssumptions = withToggle(scenarioAssumptions, name, true);
   }
   return { scenarioResources, scenarioAssumptions };
 }
@@ -205,8 +186,15 @@ export function reduce(state: SessionState, action: Action): SessionState {
         // Check if already in confirmed
         const alreadyConfirmed = rs.confirmed.some((d) => sameDep(d, action.dep));
         if (alreadyConfirmed) return rs;
-        // The proposal the dependency came from gives the source line (US-W2.5).
-        const from = rs.proposals.find((p) => sameDep(p, action.dep));
+        // The proposal the dependency came from gives the source line (US-W2.5). When
+        // the action carries the line of the row that was clicked and a proposal with
+        // that name, kind and line exists, that line wins. Two identical declarations
+        // on different lines are two rows, and the confirmed row shows the clicked one.
+        const clicked =
+          action.sourceLine === undefined
+            ? undefined
+            : rs.proposals.find((p) => sameDep(p, action.dep) && p.sourceLine === action.sourceLine);
+        const from = clicked ?? rs.proposals.find((p) => sameDep(p, action.dep));
         const confirmedLines = { ...(rs.confirmedLines ?? {}) };
         if (from !== undefined) {
           confirmedLines[depKey(action.dep)] = from.sourceLine;
@@ -307,24 +295,24 @@ export function reduce(state: SessionState, action: Action): SessionState {
     }
 
     case "TOGGLE_RESOURCE": {
-      const current = state.scenarioResources[action.name];
       return {
         ...state,
-        scenarioResources: {
-          ...state.scenarioResources,
-          [action.name]: !current,
-        },
+        scenarioResources: withToggle(
+          state.scenarioResources,
+          action.name,
+          !getToggle(state.scenarioResources, action.name)
+        ),
       };
     }
 
     case "TOGGLE_ASSUMPTION": {
-      const current = state.scenarioAssumptions[action.name];
       return {
         ...state,
-        scenarioAssumptions: {
-          ...state.scenarioAssumptions,
-          [action.name]: !current,
-        },
+        scenarioAssumptions: withToggle(
+          state.scenarioAssumptions,
+          action.name,
+          !getToggle(state.scenarioAssumptions, action.name)
+        ),
       };
     }
 
@@ -400,6 +388,23 @@ export function reduce(state: SessionState, action: Action): SessionState {
       return _exhaustive;
     }
   }
+}
+
+// Helper: collect names of confirmed dependencies of one kind, over all steps.
+// Used to prune the toggle maps after a remove or a rename.
+function collectConfirmedNames(
+  reviewedSteps: ReviewedStep[],
+  kind: "resource" | "assumption"
+): string[] {
+  const seen = new Set<string>();
+  for (const rs of reviewedSteps) {
+    for (const d of rs.confirmed) {
+      if (d.kind === kind) {
+        seen.add(d.name);
+      }
+    }
+  }
+  return Array.from(seen);
 }
 
 // Helper: collect dep names from both proposals AND confirmed in reviewed steps.

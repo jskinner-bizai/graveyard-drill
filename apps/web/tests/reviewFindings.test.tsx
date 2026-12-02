@@ -7,6 +7,7 @@ import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import { parseRunbook } from "@graveyard-drill/engine";
 import App from "../src/App.js";
+import { ANNOUNCE_COPY_FAILED, REPORT_STATUS_COPY_FAILED } from "../src/copy.js";
 
 afterEach(() => {
   cleanup();
@@ -261,8 +262,9 @@ describe("F15 rendered: a failed copy says so", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /Copy report/i }));
     await waitFor(() => {
-      expect(screen.getAllByText(/can still be downloaded/i).length).toBeGreaterThan(0);
+      expect(document.querySelector(".report-panel__status")?.textContent).toBe(REPORT_STATUS_COPY_FAILED);
     });
+    expect(screen.getByRole("status").textContent).toBe(ANNOUNCE_COPY_FAILED);
   });
 
   it("a missing Clipboard API says so too", async () => {
@@ -272,8 +274,9 @@ describe("F15 rendered: a failed copy says so", () => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
     fireEvent.click(screen.getByRole("button", { name: /Copy report/i }));
     await waitFor(() => {
-      expect(screen.getAllByText(/can still be downloaded/i).length).toBeGreaterThan(0);
+      expect(document.querySelector(".report-panel__status")?.textContent).toBe(REPORT_STATUS_COPY_FAILED);
     });
+    expect(screen.getByRole("status").textContent).toBe(ANNOUNCE_COPY_FAILED);
   });
 });
 

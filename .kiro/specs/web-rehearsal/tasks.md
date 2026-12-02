@@ -922,6 +922,49 @@ rendered test.
 
 ---
 
+## T-W24 Second outside review, 2026-12-02: twelve findings
+
+**Refs:** US-W1.6, US-W2.2, US-W2.2a, US-W2.4, US-W2.5, US-W2.9, US-W2.11, US-W3.7,
+US-W6.3, US-W7.6, US-W7.7; engine T-14
+**Goal:** fix R1 to R12 of the re-review of d2793eb..7ef58ca. Spec text first
+(`requirements.md`, `design.md`), then code, then one regression test per item that
+fails on the old code. R1 to R3 each get a reducer level test and a rendered test.
+
+- [x] R1 (P1, regression): the fence opener rule in `src/fences.ts` rejects a backtick
+  line with another backtick later on it. Tests: `tests/secondReview.test.ts` (fence
+  helper, extractor, property over generated code span lines, the run that blocks on
+  `gate`) and `tests/secondReview.test.tsx` (rendered). Engine side is T-14.
+- [x] R2 (P1): the rename draft in `ReviewStage.tsx` is bound to name and kind. Tests:
+  reducer level and rendered, in the same two files.
+- [x] R3 (P1): `pruneToggles` in `reducer.ts` keeps a toggle only for a confirmed
+  dependency. Tests: reducer level and rendered; the existing retention test in
+  `reviewFindings.test.ts` is unchanged.
+- [x] R4 (P2): `DeadStepStage.tsx`, `DeadStepStage.css`, `copy.ts`: a closed `details`
+  with the full saved text on an earlier blocked run only. Test: rendered, with a
+  document longer than the passage window.
+- [x] R5 (P2): `dependencyExtractor.ts` validates the whole declaration and exports
+  `findMalformedRequiredLines`; `ReviewStage.tsx` and `ReviewStage.css` show a note per
+  line; wording in `copy.ts`. Tests: extractor unit tests, the ten fixture lines, and
+  rendered.
+- [x] R6 (spec only): US-W2.4 and US-W2.9 say what the app does. No code change.
+- [x] R7: `ACCEPT_DEPENDENCY` carries `sourceLine`; `ReviewStage.tsx` sends it. Tests:
+  reducer level and rendered.
+- [x] R8 (spec only): the T-6 report test sub-step in the rehearsal-engine tasks no
+  longer says `blockedAt.stepId`. See T-14.
+- [x] R9: both clipboard failure tests in `reviewFindings.test.tsx` assert the visible
+  message and the live region announcement.
+- [x] R10: `ReportPanel.tsx` ties feedback and timeout to the run that started the copy.
+  Test: rendered, with a clipboard write that settles late.
+- [x] R11: `session/toggles.ts`; reducer and `ScenarioStage.tsx` use it. Tests: reducer
+  level and rendered (`__proto__` ticks in one click and survives a removal).
+- [x] R12: `ReviewStage.tsx` shows `REVIEW_STEP_COUNT`; `REVIEW_NO_STEPS` names `1)`.
+  Test: rendered.
+- [x] Tests updated because they pinned changed behaviour are listed in the log entry.
+- [x] Add an entry to `docs/kiro-log.md` for this session.
+- [ ] Verify: `npm run typecheck`, `npm test` and `npm run build` pass at the root.
+
+---
+
 ## Completion checklist
 
 All tasks done when:

@@ -29,6 +29,7 @@ import {
   VIEWING_RUN_NOTICE,
   VIEWING_BACK_TO_LATEST,
   STEP_ID_TAG,
+  SOURCE_FULL_TEXT_SUMMARY,
 } from "../copy.js";
 import { selectLanternTarget, selectViewedEntry } from "../session/selectors.js";
 import type { Action, SessionState } from "../session/types.js";
@@ -195,6 +196,14 @@ export function DeadStepStage({
             <div className="dead-step-stage__source">
               <LineGutter rawText={rawText} highlight={sourceLines} />
             </div>
+            {isViewingOlder && (
+              <details className="dead-step-stage__full-text">
+                <summary className="dead-step-stage__full-text-summary">
+                  {SOURCE_FULL_TEXT_SUMMARY(entry.runNumber, rawText.split("\n").length)}
+                </summary>
+                <LineGutter rawText={rawText} highlight={null} />
+              </details>
+            )}
           </div>
 
           <div

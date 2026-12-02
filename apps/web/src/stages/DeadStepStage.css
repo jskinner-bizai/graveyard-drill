@@ -56,6 +56,26 @@
   overflow-x: auto;
 }
 
+/* Full saved text of an earlier run, closed by default, under the highlighted passage. */
+.dead-step-stage__full-text {
+  margin-top: var(--space-3);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  padding: var(--space-3);
+  overflow-x: auto;
+}
+
+.dead-step-stage__full-text-summary {
+  font-size: var(--text-sm);
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.dead-step-stage__full-text[open] .dead-step-stage__full-text-summary {
+  margin-bottom: var(--space-3);
+}
+
 .dead-step-stage__missing-heading {
   font-family: var(--font-heading);
   font-size: var(--text-lg);

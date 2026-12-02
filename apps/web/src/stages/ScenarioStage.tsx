@@ -14,6 +14,7 @@ import {
   selectLanternTarget,
 } from "../session/selectors.js";
 import type { Action, SessionState } from "../session/types.js";
+import { getToggle } from "../session/toggles.js";
 
 interface ScenarioStageProps {
   dispatch: (a: Action) => void;
@@ -65,7 +66,7 @@ export function ScenarioStage({ dispatch, state }: ScenarioStageProps): JSX.Elem
             <label key={name} className="scenario-stage__checkbox-row">
               <input
                 type="checkbox"
-                checked={state.scenarioResources[name] === true}
+                checked={getToggle(state.scenarioResources, name)}
                 onChange={() => handleToggleResource(name)}
               />
               {name}
@@ -81,7 +82,7 @@ export function ScenarioStage({ dispatch, state }: ScenarioStageProps): JSX.Elem
             <label key={name} className="scenario-stage__checkbox-row">
               <input
                 type="checkbox"
-                checked={state.scenarioAssumptions[name] === true}
+                checked={getToggle(state.scenarioAssumptions, name)}
                 onChange={() => handleToggleAssumption(name)}
               />
               {name}

@@ -43,8 +43,19 @@ export const REVIEW_UNREVIEWED = "Not yet reviewed.";
 
 // Shown when the parser found no step. Says what counts as one, in the parser's terms.
 export const REVIEW_NO_STEPS =
-  "No steps found. A step is a heading of level two or three (## or ###), or a list item at the left edge that starts with -, *, + or a number and a point. Lines inside code fences do not count.";
+  "No steps found. A step is a heading of level two or three (## or ###), or a list item at the left edge that starts with -, *, + or a number followed by a point or a closing bracket, as in 1. or 1). Lines inside code fences do not count.";
 export const REVIEW_BTN_BACK = "Edit runbook";
+
+// Step count shown on the review screen, near the revision (US-W1.6).
+export function REVIEW_STEP_COUNT(n: number): string {
+  return `${String(n)} step${n === 1 ? "" : "s"} parsed.`;
+}
+
+// Note on a step card for a line that starts with Required: but is not a valid
+// declaration. Nothing is proposed from it.
+export function REVIEW_MALFORMED_REQUIRED(line: number): string {
+  return `Line ${String(line)} starts with Required: but is not a valid declaration, so nothing was proposed from it. Write each item as \`name\` (resource) or \`name\` (assumption), separated by commas, and nothing else on the line.`;
+}
 
 // Heading above the full numbered runbook text on the review screen and on an earlier run.
 export const SOURCE_DOCUMENT_HEADING = "Runbook text";
@@ -52,6 +63,11 @@ export const SOURCE_DOCUMENT_HEADING = "Runbook text";
 // Heading above the stored text of an earlier run: which run and which revision it is.
 export function SOURCE_RUN_HEADING(runNumber: number, revisionId: string): string {
   return `Saved source of run ${String(runNumber)}, revision ${revisionId}`;
+}
+
+// Summary of the closed details element under the passage of an earlier blocked run.
+export function SOURCE_FULL_TEXT_SUMMARY(runNumber: number, lineCount: number): string {
+  return `Full saved text of run ${String(runNumber)} (${String(lineCount)} lines)`;
 }
 
 // The stable step id, as in "id step-33".

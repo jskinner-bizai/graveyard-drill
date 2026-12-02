@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./ReportPanel.css";
 import {
   ANNOUNCE_COPY_FAILED,
@@ -20,12 +20,45 @@ interface ReportPanelProps {
 // message to show, so an idle panel has no empty element. Screen readers hear the
 // message through the live region in App, which onAnnounce feeds.
 export function ReportPanel({ entry, onAnnounce }: ReportPanelProps): JSX.Element {
-  const [status, setStatus] = useState("");
+  // The feedback belongs to the run that started the action. It shows only while that
+  // run is the viewed entry, and a late clipboard answer for another run is dropped.
+  const [feedback, setFeedback] = useState<{ run: number; text: string } | null>(null);
+  const viewedRun = useRef(entry.runNumber);
+  viewedRun.current = entry.runNumber;
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  function showStatus(msg: string): void {
-    setStatus(msg);
-    setTimeout(() => {
-      setStatus("");
+  function clearTimer(): void {
+    if (timer.current !== null) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
+  }
+
+  // When the viewed entry changes, the old feedback and its timeout go away.
+  useEffect(() => {
+    return () => {
+      clearTimer();
+      setFeedback(null);
+    };
+  }, [entry.runNumber]);
+
+  // A panel that is gone (the result screen was swapped for another) answers nobody.
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  const status = feedback !== null && feedback.run === entry.runNumber ? feedback.text : "";
+
+  function showStatus(run: number, msg: string): void {
+    clearTimer();
+    setFeedback({ run, text: msg });
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      setFeedback(null);
     }, 3000);
   }
 
@@ -38,22 +71,27 @@ export function ReportPanel({ entry, onAnnounce }: ReportPanelProps): JSX.Elemen
     anchor.download = reportFileName(entry);
     anchor.click();
     URL.revokeObjectURL(url);
-    showStatus(REPORT_STATUS_DOWNLOADED);
+    showStatus(entry.runNumber, REPORT_STATUS_DOWNLOADED);
     onAnnounce(REPORT_STATUS_DOWNLOADED);
   }
 
   function handleCopy(): void {
     const text = buildReportText(entry);
+    const run = entry.runNumber;
+    // Report an answer only while the run that asked is still the viewed run.
+    const settle = (visible: string, announced: string): void => {
+      if (!alive.current || viewedRun.current !== run) return;
+      showStatus(run, visible);
+      onAnnounce(announced);
+    };
     const failed = (): void => {
-      showStatus(REPORT_STATUS_COPY_FAILED);
-      onAnnounce(ANNOUNCE_COPY_FAILED);
+      settle(REPORT_STATUS_COPY_FAILED, ANNOUNCE_COPY_FAILED);
     };
     // The Clipboard API can be missing, can throw at once, or can reject later. Each
     // path says so on screen and in the live region, and points at the download.
     try {
       void navigator.clipboard.writeText(text).then(() => {
-        showStatus(REPORT_STATUS_COPIED);
-        onAnnounce(REPORT_STATUS_COPIED);
+        settle(REPORT_STATUS_COPIED, REPORT_STATUS_COPIED);
       }, failed);
     } catch {
       failed();

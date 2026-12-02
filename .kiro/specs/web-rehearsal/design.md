@@ -1526,6 +1526,52 @@ border-strong (the primary button at rest), and bg on lantern (the skip link on 
 **Long names.** `.review-step__dep-name` and `.scenario-stage__checkbox-row` get
 `min-width: 0` and `overflow-wrap: anywhere`; the checkbox row text is a wrapping span.
 
+### Second outside review, 2026-12-02 (R1 to R12)
+
+**Fence opener (R1).** `fences.ts` and the engine `parseFenceOpen` share one rule. A
+backtick opener is three or more backticks with no other backtick on the rest of the
+line (CommonMark 4.5). A tilde opener is three or more tildes with anything after. A
+code span line therefore opens no fence and the extractor still reads the `Required:`
+line after it.
+
+**Rename draft (R2).** `StepCard` keeps `renaming: Dependency | null`, the name and
+kind the form was opened on. The form shows on the confirmed row that equals it. Save
+looks that dependency up again in `rs.confirmed`; when it is gone the form closes and
+nothing is dispatched. No other pending state in the stage components is an index: the
+add form holds a text value and a kind choice.
+
+**Toggle retention (R3).** `pruneToggles` collects names from confirmed dependencies
+only, over every step. `SUBMIT_IMPORT` still seeds the map from proposals and confirmed
+names, because a fixture seeds its sample scenario before anything is accepted.
+
+**Earlier blocked run (R4).** In `DeadStepStage`, when `state.viewingRun` is not null,
+a `details` element (class `dead-step-stage__full-text`, closed by default) follows the
+highlighted passage. Its summary is `SOURCE_FULL_TEXT_SUMMARY` and its body is
+`LineGutter` with no highlight over `entry.rawText`. The latest run renders no such
+element.
+
+**Declaration (R5).** `dependencyExtractor.ts` parses the text after `Required:` as
+items separated by commas with an optional last full stop. `findMalformedRequiredLines`
+returns the document lines that start with `Required:` outside a fence and fail that
+parse. `StepCard` shows `REVIEW_MALFORMED_REQUIRED(line)` in a `review-step__note`
+paragraph for each.
+
+**Accept carries the line (R7).** `ACCEPT_DEPENDENCY` has an optional `sourceLine`. The
+reducer uses the proposal with that name, kind and line when it exists, else the first
+match. Accept all keeps the first.
+
+**Report feedback (R10).** `ReportPanel` stores `{ run, text }`, shows the text only
+while `run` is the viewed run, and drops a clipboard answer when the viewed run changed
+or the panel is gone. The timeout is a ref, cleared on a new action, on a run change
+and on unmount.
+
+**Toggle keys (R11).** `session/toggles.ts` has `getToggle` (own property check),
+`withToggle` (defines an own property), `mapFromNames` and `pruneToNames`. Every read,
+write and prune of the two maps goes through it. The maps stay `Record<string, boolean>`.
+
+**Step count (R12).** `ReviewStage` shows `REVIEW_STEP_COUNT` under its heading, from
+`state.reviewedSteps.length`. `REVIEW_NO_STEPS` names the `1)` marker.
+
 ---
 
 ## Build configuration

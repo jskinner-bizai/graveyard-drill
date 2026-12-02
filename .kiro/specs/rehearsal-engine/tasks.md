@@ -132,8 +132,9 @@ Tasks are ordered so that each one compiles and its tests pass before the next b
 - [x] Write `tests/report.test.ts`:
   - Completed trace, contains `revisionId`, scenario name, "All steps completed",
     disclaimer, no "Blocked" section.
-  - Blocked trace, contains `blockedAt.stepId`, source line range, each missing
-    dependency name and kind, disclaimer.
+  - Blocked trace, names the blocked step by number, title and lines (US-6.3,
+    US-6.8) and never by step id, with each missing dependency name and kind and the
+    disclaimer.
   - Each trace entry appears with the correct label prefix (`[Observed  ]`, etc.),
     padded to consistent width.
   - Same input, same output (purity).
@@ -309,6 +310,28 @@ code.
   US-6.8 does, with no step id. Code already followed US-6.8.
 - [x] F18, test: `packages/engine/tests/snapshot.test.ts` asserts the blocked section
   has an `At` row in the US-6.8 form and no `step-` id in the report.
+- [ ] Verify: `npm test` exits 0 at the root, `npm run typecheck` passes.
+
+---
+
+## T-14 Second outside review, 2026-12-02: engine findings
+
+**Refs:** US-1.7, US-6.3, US-6.8
+**Goal:** fix the engine side of the re-review of d2793eb..7ef58ca. Spec text first,
+then code, then a regression test that fails on the old code.
+
+- [x] R1, spec: US-1.7 in `requirements.md` says a line of three or more backticks
+  with another backtick later on the line is not a fence opener, and that a tilde
+  fence may have backticks after the tildes. The fence paragraph of `design.md` says
+  the same.
+- [x] R1, code: `parseFenceOpen` in `packages/engine/src/parser.ts` rejects a backtick
+  opener whose rest of line holds a backtick.
+- [x] R1, tests: `packages/engine/tests/parser.test.ts` (a step heading after such a
+  line is still found; a tilde fence with backticks after it still opens) and a
+  property in `packages/engine/tests/fenceOpener.test.ts` (a generated code span line
+  never hides the step heading that follows it).
+- [x] R8, spec: the report test sub-step of T-6 above no longer says
+  `blockedAt.stepId`. It says the blocked step is named by number, title and lines.
 - [ ] Verify: `npm test` exits 0 at the root, `npm run typecheck` passes.
 
 ---

@@ -8,7 +8,8 @@
 //
 // Fenced code blocks: a line whose first non-whitespace characters (up to three
 // leading spaces allowed) are three or more backticks or three or more tildes
-// opens a fence. The fence closes on the next line that starts with the same
+// opens a fence. A backtick opener cannot have another backtick later on its line
+// (CommonMark 4.5), so a code span line opens nothing. The fence closes on the next line that starts with the same
 // character repeated at least as many times and nothing else but spaces. An
 // unclosed fence runs to end of document. Lines inside a fence never start steps.
 
@@ -30,9 +31,12 @@ const ORDERED_ITEM_RE = /^\d+[.)]\s+(.+)$/;
  */
 function parseFenceOpen(line: string): { char: string; length: number } | null {
   // Up to three leading spaces are allowed before the fence characters.
-  const m = /^[ ]{0,3}(`{3,}|~{3,})/.exec(line);
+  // A backtick fence cannot have a backtick in its info string (CommonMark 4.5), so a
+  // line such as three backticks, text, three backticks is a code span, not an opener.
+  // A tilde fence may have backticks after the tildes.
+  const m = /^[ ]{0,3}(?:(`{3,})[^`]*$|(~{3,}))/.exec(line);
   if (m === null) return null;
-  const fence = m[1];
+  const fence = m[1] ?? m[2];
   if (fence === undefined) return null;
   return { char: fence[0] ?? "`", length: fence.length };
 }

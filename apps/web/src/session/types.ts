@@ -76,7 +76,7 @@ export type Action =
   | { type: "SET_RAW_TEXT"; text: string }
   | { type: "LOAD_FIXTURE"; fixtureId: FixtureId }
   | { type: "SUBMIT_IMPORT" }
-  | { type: "ACCEPT_DEPENDENCY"; stepId: string; dep: Dependency }
+  | { type: "ACCEPT_DEPENDENCY"; stepId: string; dep: Dependency; sourceLine?: number }
   | { type: "REMOVE_DEPENDENCY"; stepId: string; dep: Dependency }
   // The old dependency is the one named oldName with the kind of newDep: a rename keeps
   // the kind, so it cannot touch a dependency of the other kind that has the same name.

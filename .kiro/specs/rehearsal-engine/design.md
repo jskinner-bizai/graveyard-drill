@@ -154,7 +154,11 @@ Design note: SHA-256 gives collision resistance sufficient for the product's pur
    content.
 3. Track fence state as a cursor scans lines:
    - A line opens a fence when its first non-whitespace content (up to three leading
-     spaces) is three or more backticks or three or more tildes.
+     spaces) is three or more backticks or three or more tildes. A backtick opener
+     must have no other backtick on the rest of its line (CommonMark 4.5: the info
+     string of a backtick fence cannot contain a backtick), so a code span such as
+     three backticks, text, three backticks is plain text and opens nothing. A tilde
+     opener may have backticks after the tildes.
    - The fence closes on the next line that starts with the same fence character
      repeated at least as many times and nothing else but optional trailing spaces.
    - An unclosed fence runs to end of document.
