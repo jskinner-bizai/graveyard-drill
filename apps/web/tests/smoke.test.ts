@@ -3,6 +3,7 @@
 
 import { describe, it, expect } from "vitest";
 import { initialState, reduce } from "../src/session/reducer.js";
+import { selectCurrentScenario } from "../src/session/selectors.js";
 import { cacheFlushRaw, CACHE_FLUSH_SCENARIO } from "../src/fixtures.js";
 import { buildReportText } from "../src/report.js";
 import { generateReport } from "@graveyard-drill/engine";
@@ -11,19 +12,6 @@ import type { Action, SessionState } from "../src/session/types.js";
 
 function apply(state: SessionState, actions: Action[]): SessionState {
   return actions.reduce(reduce, state);
-}
-
-function applyScenario(state: SessionState, extraResources: string[]): SessionState {
-  const actions: Action[] = [
-    { type: "SET_SCENARIO_NAME", name: CACHE_FLUSH_SCENARIO.name },
-  ];
-  for (const name of [...CACHE_FLUSH_SCENARIO.availableResources, ...extraResources]) {
-    actions.push({ type: "TOGGLE_RESOURCE", name });
-  }
-  for (const name of CACHE_FLUSH_SCENARIO.confirmedAssumptions) {
-    actions.push({ type: "TOGGLE_ASSUMPTION", name });
-  }
-  return apply(state, actions);
 }
 
 describe("smoke: cache-flush-drill, block then correct and replay", () => {
@@ -38,8 +26,16 @@ describe("smoke: cache-flush-drill, block then correct and replay", () => {
     // 2. Accept every proposal.
     state = apply(state, [{ type: "ACCEPT_ALL_PROPOSALS" }, { type: "ADVANCE_TO_SCENARIO" }]);
 
-    // 3. Run the sample scenario. It leaves out cache-flush-permission.
-    state = applyScenario(state, []);
+    // 3. Run the sample scenario. The text is exactly the fixture, so the scenario screen
+    //    applied the sample (name and ticks). It leaves out cache-flush-permission. The
+    //    test does not click the sample names again: a second click would clear them.
+    expect(state.scenarioName).toBe(CACHE_FLUSH_SCENARIO.name);
+    expect(selectCurrentScenario(state).availableResources).toEqual(
+      CACHE_FLUSH_SCENARIO.availableResources
+    );
+    expect(selectCurrentScenario(state).confirmedAssumptions).toEqual(
+      CACHE_FLUSH_SCENARIO.confirmedAssumptions
+    );
     state = reduce(state, { type: "RUN_REHEARSAL" });
 
     // 4. The run is blocked at the flush permission step.

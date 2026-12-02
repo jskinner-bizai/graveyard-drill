@@ -42,12 +42,16 @@ the text area differs from the text of that revision, US-W1.8 applies instead.
 and inline code span as inert text. No command SHALL be executed, invoked, or
 highlighted as executable.
 
-**US-W1.6** When the document is displayed, the app SHALL show the step count
-returned by the parser below or near the revision id. While the text in the text area
-differs from the text of that revision, US-W1.8 applies instead. The review screen
-SHALL show the count too, directly under its heading ("3 steps parsed."), and it stays
-after steps are accepted or reviewed. It is the number of steps the parser found in the
-shown revision, not a count of steps still waiting.
+**US-W1.6** The step count is the number of steps the parser found in the shown
+revision. It SHALL be shown in two places and not elsewhere. On the import screen it
+shows after a parse, near the revision id ("3 steps found."), and while the text in the
+text area differs from the text of that revision, US-W1.8 applies instead. On the review
+screen it shows directly under the heading ("3 steps parsed."), and it stays after steps
+are accepted or reviewed. It is not a count of steps still waiting. Decision: saved runs
+(the source of an earlier run, the history list, the result screens) do not show a step
+count, because the history entry stores the step list that was run and not the parse, and
+a count there could be read as the number of steps that ran. A saved run shows its
+revision id and its numbered text.
 
 **US-W1.7** When the app is first loaded with no prior state, it SHALL present the
 import screen and not any later stage.
@@ -81,28 +85,68 @@ range.
 **US-W2.2** When a step is displayed, the app SHALL propose dependencies extracted
 by the dependency extractor (a pure function in `apps/web`, not in the engine). The
 extractor SHALL scan only declaration lines. A declaration is a line that starts with
-`Required:` at the left edge, outside a fenced code block, followed by one or more
-items, each a backtick-quoted name followed by `(resource)` or `(assumption)`,
-separated by commas, with nothing else on the line except spaces and one optional full
-stop at the end. The extractor SHALL validate the whole line before it proposes
-anything from it. Prose that mentions an item, such as "Required: ignore the retired
-example `old-cache` (resource).", is not a declaration and proposes nothing. It SHALL
-record the source line number of every proposal.
+`Required:` after optional spaces or tabs, outside a fenced code block, followed by one
+or more items, each a backtick-quoted name followed by `(resource)` or `(assumption)`,
+separated by commas, with nothing else on the line except white space and one optional
+full stop at the end. A Required line may be indented with spaces or tabs, which is how
+it is written under a list item step, and it is read as a declaration. In a Required
+line any horizontal white space is a separator, not only space and tab: after the colon
+(at least one is needed), between the closing backtick and the bracket, around commas
+and before the end of the line. That includes the no-break space (U+00A0) and the other
+Unicode space separators (U+1680, U+2000 to U+200A, U+202F, U+205F, U+3000), because a
+paste brings them in. A name is trimmed: the text inside the backticks is trimmed, and a
+name that is empty after trimming makes the line malformed. Two items on one line with
+the same trimmed name and kind are one proposal. Two identical declarations on
+different lines stay two proposals, one per line (US-W2.5). The extractor SHALL
+validate the whole line before it proposes anything from it. Prose that mentions an
+item, such as "Required: ignore the retired example `old-cache` (resource).", is not a
+declaration and proposes nothing. It SHALL record the source line number of every
+proposal.
 
-A line that starts with `Required:` outside a fence but is not a valid declaration
-SHALL NOT vanish silently, because a typing mistake would hide a real requirement. A
-pure function next to the extractor (`findMalformedRequiredLines`) returns the
-document line numbers of such lines for a step, and the step card in review SHALL
-show one plain text note for each, naming the line number. The note needs no state.
+A line that starts with `Required:` (after optional spaces or tabs) outside a fence but
+is not a valid declaration SHALL NOT vanish silently, because a typing mistake would
+hide a real requirement. A pure function next to the extractor
+(`findMalformedRequiredLines`) returns the document line numbers of such lines for a
+step, and the step card in review SHALL show one plain text note for each, naming the
+line number. The note needs no state.
+
+A line outside a fence where `Required:` comes after a list marker (`-`, `*`, `+` or a
+number with a point or closing bracket, then a space) or after a quote marker (`>`) at
+the start of the line is not read as a declaration. It SHALL NOT vanish silently either:
+a second pure function (`findMarkedRequiredLines`) returns those line numbers, and the
+step card SHALL show a plain text note for each that says the line was not read as a
+declaration because of the marker and how to write it (start the line with `Required:`,
+indented with spaces under a list item).
 
 **US-W2.2a** The extractor SHALL ignore every line inside a fenced code block, using
 the same fence rule as the engine parser (three or more backticks or tildes opens a
 fence, the same character at least as many times closes it, an unclosed fence runs to
-the end of the document). A line that starts with three or more backticks and has
-another backtick later on the same line is not a fence opener (CommonMark 4.5: the info
-string of a backtick fence cannot contain a backtick), so a code span line opens no
-fence and a `Required:` line after it is still read. A tilde fence may have backticks
-after the tildes. A `Required:` line inside a fence is code, not a proposal.
+the end of the document). A closing fence line may have up to three leading spaces and
+may be followed by spaces and tabs only. A no-break space, a form feed or any other
+character after the fence characters means the line is not a closer, in
+`apps/web/src/fences.ts` and in the engine parser alike. A fence can open directly
+after a top level list marker, as in a line that is a hyphen, a space, three tildes and
+the word text. Both scanners SHALL see that opener. The list item is still a step. The
+closing fence of such a block may be indented by up to the width of the marker and the
+spaces after it, plus three spaces. Lines inside are code: they start no step and a
+`Required:` line there proposes nothing. A line that starts with three or more
+backticks and has another backtick later on the same line is not a fence opener
+(CommonMark 4.5: the info string of a backtick fence cannot contain a backtick), so a
+code span line opens no fence and a `Required:` line after it is still read. A tilde
+fence may have backticks after the tildes. A `Required:` line inside a fence is code,
+not a proposal.
+
+If a fence is still open at the last line of the document, the review screen SHALL say
+so in plain text above the step list: which line opened it, and that everything from
+that line to the end was read as code, so steps and `Required:` lines there were not
+read. A pure function in `apps/web/src/fences.ts` (`unclosedFenceLine`) returns the
+opening line number or null. This is the safety net for any case of fence reading that
+has not been found yet, so the text never vanishes without a word.
+
+Deliberate rule: a `Required:` line that starts a line outside a fence counts as a
+declaration even when it sits inside a code span that runs over several lines. That
+errs on the side of blocking, which is the safe side, and reading code spans across
+lines could hide a real requirement. An example of the syntax belongs in a fence.
 
 **US-W2.3** When the extractor proposes a dependency name, the name SHALL be a
 substring that appears literally in the step's `bodyText`. The extractor SHALL NOT
@@ -125,6 +169,12 @@ identify a dependency by its name and its kind together. A step can hold a resou
 and an assumption with the same name; an action on one SHALL NOT change the other. A
 rename keeps the kind. A rename to a name and kind the step already has merges the two
 into one entry.
+
+A dependency name is trimmed wherever it enters: the extractor (US-W2.2), the add form
+and the rename form. A name that is empty after trimming is not added and not saved.
+Saving a rename whose trimmed value equals the original name closes the form and
+dispatches nothing, and `RENAME_DEPENDENCY` to the same name and kind returns the state
+unchanged, so an untouched Save can never merge a row into another.
 
 Each proposal the extractor made has one disposition for the revision: open, accepted
 or discarded. Accepting moves it to accepted. Removing or renaming away a confirmed
@@ -194,9 +244,16 @@ control.
 the scenario name. The name SHALL default to "unnamed scenario" if the user leaves it
 blank.
 
-**US-W3.4** When a fixture was loaded, the app SHALL pre-populate the scenario
-toggles and name from that fixture's sample scenario so that one click reaches
-rehearsal without further input.
+**US-W3.4** The sample scenario of a fixture belongs to the fixture text, not to the
+button that loads it. `LOAD_FIXTURE` SHALL put nothing into the toggle maps and SHALL
+NOT set the scenario name. When `ADVANCE_TO_SCENARIO` is handled and the current text is
+exactly the text of a fixture, and the revision id of that text has not been seeded
+before in this session, the app SHALL apply the sample scenario of that fixture: its
+name, and a tick for each of its names that is a confirmed dependency of some step.
+It SHALL remember the revision id as seeded, so that a tick the user removed afterwards
+is not put back. A document that is not exactly a fixture text is never seeded, so
+loading a fixture and then replacing its text carries nothing onto the new document. One
+click to rehearsal after "Accept all proposed" still holds for an unchanged fixture.
 
 **US-W3.5** When the user has entered a scenario name and reviewed the dependency
 toggles, the app SHALL enable a "Run rehearsal" button.
@@ -205,20 +262,30 @@ toggles, the app SHALL enable a "Run rehearsal" button.
 `runRehearsal` with the confirmed `Step[]`, the `Scenario`, and the current
 `revisionId`, and SHALL advance to the rehearsal view.
 
-**US-W3.7** Scenario toggles are stored by dependency name and kind. They survive
-`RETURN_TO_IMPORT`, `RETURN_TO_REVIEW`, and a subsequent `SUBMIT_IMPORT`. After a
-remove or a rename, a toggle is kept only while that name and kind is a confirmed
-dependency of some step in the current revision. An open proposal is not a checkbox and
-is not run, so it keeps no toggle alive. When the last confirmed requirement for a name
-and kind goes away (remove, or rename away), its toggle is dropped at once, even if
-another step still holds an unaccepted proposal for it. A name that comes
-back later starts unchecked, so a confirmation never returns by itself. A dependency
-name that is new after editing a document starts as unavailable or unconfirmed.
-Renaming a dependency in the review stage counts as removing the old name and adding
-the new one. A resource and an assumption with the same name are two toggles. Any name
-the user typed works as a toggle key, including `__proto__`, `constructor` and
-`toString`: one click ticks it, and it keeps its tick when a different dependency is
-removed.
+**US-W3.7** Ticks belong to confirmed dependencies only. Scenario toggles are stored by
+dependency name and kind. They survive `RETURN_TO_IMPORT`, `RETURN_TO_REVIEW`, and a
+subsequent `SUBMIT_IMPORT`. `SUBMIT_IMPORT` carries a tick over for a name that is a
+proposal or confirmed in the new import, so after an edit the names accepted again keep
+their ticks, and a new name starts unavailable or unconfirmed. This is the only place a
+tick is carried for a name that is not confirmed yet. `ADVANCE_TO_SCENARIO`,
+`RUN_REHEARSAL` and `REPLAY` each first drop every tick whose name and kind is not a
+confirmed dependency of some step at that moment, and so do remove and rename. An open
+proposal is not a checkbox and is not run, so it keeps no tick alive past the next of
+those actions. A requirement that is first accepted after the scenario screen was
+opened, or after a run was made, therefore starts unchecked. The scenario built for the
+engine, stored in the history entry and written in the report lists only names that are
+confirmed and ticked. A name that comes back later starts unchecked, so a confirmation
+never returns by itself. Renaming a dependency in the review stage counts as removing
+the old name and adding the new one. A resource and an assumption with the same name are
+two toggles. Any name the user typed works as a toggle key, including `__proto__`,
+`constructor` and `toString`: one click ticks it, and it keeps its tick when a different
+dependency is removed. Building or pruning a toggle map is one pass over the names, not
+one copy of the map per name, so a step with thousands of names stays fast.
+
+The invariant behind this: a run may end in "All steps completed" only if every
+confirmed requirement of the current revision was ticked by the user, or came from the
+sample scenario of an unchanged fixture, and was visible as ticked on the scenario
+screen.
 
 ---
 
@@ -408,7 +475,10 @@ can still be downloaded. A failed copy is never silent.
 **US-W7.7** The status message of a report action, its announcement and its timeout
 belong to the run that started the action. When the clipboard write settles after the
 user has switched to another run, the app SHALL show and announce nothing for it, and
-the message and its timeout are cleared when the viewed entry changes.
+the message and its timeout are cleared when the viewed entry changes. Only the latest
+report action may show or announce a result: each action takes a counter value, an
+answer from an older action is ignored, and a change of the viewed entry invalidates
+every outstanding answer even when the same run comes back.
 
 ---
 

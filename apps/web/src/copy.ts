@@ -57,6 +57,17 @@ export function REVIEW_MALFORMED_REQUIRED(line: number): string {
   return `Line ${String(line)} starts with Required: but is not a valid declaration, so nothing was proposed from it. Write each item as \`name\` (resource) or \`name\` (assumption), separated by commas, and nothing else on the line.`;
 }
 
+// Note on a step card for a line where Required: comes after a list marker or a quote
+// marker. It is not read as a declaration, so nothing was proposed from it.
+export function REVIEW_MARKED_REQUIRED(line: number): string {
+  return `Line ${String(line)} has Required: after a list or quote marker, so it was not read as a declaration and nothing was proposed from it. Start the line with Required: and indent it with spaces if it belongs to a list item.`;
+}
+
+// Shown above the step list when a code fence is still open at the last line.
+export function REVIEW_UNCLOSED_FENCE(line: number): string {
+  return `A code fence opened on line ${String(line)} and was never closed. Everything from line ${String(line)} to the end was read as code, so steps and Required lines there were not read.`;
+}
+
 // Heading above the full numbered runbook text on the review screen and on an earlier run.
 export const SOURCE_DOCUMENT_HEADING = "Runbook text";
 

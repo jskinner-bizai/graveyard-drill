@@ -9,9 +9,15 @@
 // Fenced code blocks: a line whose first non-whitespace characters (up to three
 // leading spaces allowed) are three or more backticks or three or more tildes
 // opens a fence. A backtick opener cannot have another backtick later on its line
-// (CommonMark 4.5), so a code span line opens nothing. The fence closes on the next line that starts with the same
-// character repeated at least as many times and nothing else but spaces. An
-// unclosed fence runs to end of document. Lines inside a fence never start steps.
+// (CommonMark 4.5), so a code span line opens nothing. A fence can also open directly
+// after a top level list marker (hyphen, space, three tildes, text). That line is
+// still a step. The fence closes on the next line that starts with the same
+// character repeated at least as many times, with at most three leading spaces (the
+// marker width plus three for a block opened after a list marker), and nothing after
+// the fence characters but spaces and tabs. A no-break space or a form feed there
+// means the line is not a closer. An unclosed fence runs to end of document. Lines
+// inside a fence never start steps.
+// The same rule is in apps/web/src/fences.ts. Keep the two in step.
 
 import { computeRevisionIdSync } from "./hash.js";
 import type { ParsedRunbook, ParsedStep, SourceRange } from "./model.js";
@@ -25,16 +31,26 @@ const UNORDERED_ITEM_RE = /^[-*+]\s+(.+)$/;
 // Top-level ordered list item: starts with a digit(s) followed by . or ) and a space
 const ORDERED_ITEM_RE = /^\d+[.)]\s+(.+)$/;
 
+// An open fence: its character, its length, and how many leading spaces its closing
+// line may have.
+interface Fence {
+  char: string;
+  length: number;
+  closeIndent: number;
+}
+
+// A top level list marker and the white space after it: a hyphen, asterisk or plus, or
+// digits then a point or a closing bracket, then one or more spaces or tabs.
+const LIST_MARKER_RE = /^(?:[-*+]|\d+[.)])[ \t]+/;
+
 /**
- * Returns true if the line opens a fenced code block and returns the fence
- * character and fence length, or null if it does not.
+ * Reads a fence opener at the start of the text. A backtick fence cannot have a
+ * backtick in its info string (CommonMark 4.5), so a line such as three backticks,
+ * text, three backticks is a code span, not an opener. A tilde fence may have
+ * backticks after the tildes.
  */
-function parseFenceOpen(line: string): { char: string; length: number } | null {
-  // Up to three leading spaces are allowed before the fence characters.
-  // A backtick fence cannot have a backtick in its info string (CommonMark 4.5), so a
-  // line such as three backticks, text, three backticks is a code span, not an opener.
-  // A tilde fence may have backticks after the tildes.
-  const m = /^[ ]{0,3}(?:(`{3,})[^`]*$|(~{3,}))/.exec(line);
+function fenceIn(text: string): { char: string; length: number } | null {
+  const m = /^(?:(`{3,})[^`]*$|(~{3,}))/.exec(text);
   if (m === null) return null;
   const fence = m[1] ?? m[2];
   if (fence === undefined) return null;
@@ -42,13 +58,29 @@ function parseFenceOpen(line: string): { char: string; length: number } | null {
 }
 
 /**
- * Returns true if the line closes a fence with the given character and minimum
- * length. The closing line must consist only of that character (at least fenceLen
- * times) and optional trailing spaces.
+ * Returns the fence the line opens, or null. Up to three leading spaces are allowed
+ * before the fence characters. A fence can also open directly after a top level list
+ * marker, and its closing line may then have the marker width plus three spaces.
  */
-function isFenceClose(line: string, fenceChar: string, fenceLen: number): boolean {
-  const escaped = fenceChar === "`" ? "`" : "~";
-  const re = new RegExp(`^[ ]{0,3}${escaped}{${String(fenceLen)},}\\s*$`);
+function parseFenceOpen(line: string): Fence | null {
+  const indent = /^ {0,3}/.exec(line)?.[0] ?? "";
+  const direct = fenceIn(line.slice(indent.length));
+  if (direct !== null) return { ...direct, closeIndent: 3 };
+  const marker = LIST_MARKER_RE.exec(line);
+  if (marker === null) return null;
+  const inner = fenceIn(line.slice(marker[0].length));
+  if (inner === null) return null;
+  return { ...inner, closeIndent: marker[0].length + 3 };
+}
+
+/**
+ * Returns true if the line closes the fence. The closing line is the fence character
+ * (at least as many times as the opener) with at most closeIndent leading spaces, and
+ * after it only spaces and tabs. Not \s: a no-break space or a form feed after the
+ * fence characters means the line is not a closer.
+ */
+function isFenceClose(line: string, fence: Fence): boolean {
+  const re = new RegExp(`^ {0,${String(fence.closeIndent)}}${fence.char}{${String(fence.length)},}[ \\t]*$`);
   return re.test(line);
 }
 
@@ -85,15 +117,15 @@ export function parseRunbook(text: string): ParsedRunbook {
   // Collect boundary positions: { lineNumber (1-based), title }
   const boundaries: Array<{ lineNumber: number; title: string }> = [];
 
-  // Fence state: null when not inside a fence, or { char, length } when inside.
-  let fence: { char: string; length: number } | null = null;
+  // Fence state: null when not inside a fence, or the open fence.
+  let fence: Fence | null = null;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? "";
 
     if (fence !== null) {
       // Inside a fenced block: look for the matching closing fence.
-      if (isFenceClose(line, fence.char, fence.length)) {
+      if (isFenceClose(line, fence)) {
         fence = null;
       }
       // Lines inside the fence never start steps.
@@ -104,7 +136,12 @@ export function parseRunbook(text: string): ParsedRunbook {
     const openFence = parseFenceOpen(line);
     if (openFence !== null) {
       fence = openFence;
-      // The opening fence line itself does not start a step.
+      // A plain opening fence line does not start a step. A list item that opens a
+      // fence is still a list item, so it is still a step.
+      const listTitle = extractStepTitle(line);
+      if (listTitle !== null) {
+        boundaries.push({ lineNumber: i + 1, title: listTitle });
+      }
       continue;
     }
 

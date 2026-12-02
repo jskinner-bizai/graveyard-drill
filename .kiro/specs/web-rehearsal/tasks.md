@@ -196,9 +196,10 @@ from one place.
 **Goal:** implement the pure dependency extractor and cover it with property tests.
 
 - [x] Create `apps/web/src/extractor/dependencyExtractor.ts`.
-- [x] Implement `extractDependencies(step: ParsedStep): ProposedDependency[]` exactly
-  as specified in `design.md`. Import `ParsedStep` and `DependencyKind` from
-  `@graveyard-drill/engine`.
+- [x] Implement `extractDependencies(step: ParsedStep): ProposedDependency[]` as
+  specified in `design.md` (the whole declaration line is read left to right, never
+  with a global search; see T-W24 R5 and T-W25 S3, S7, S8). Import `ParsedStep` and
+  `DependencyKind` from `@graveyard-drill/engine`.
 - [x] The function MUST be pure. No DOM access, no engine side effects.
 - [x] Export `ProposedDependency` type and `extractDependencies` function.
 - [x] Create `apps/web/tests/extractor.test.ts` with Vitest and fast-check:
@@ -304,7 +305,8 @@ from one place.
   step is unreviewed.
 - [x] For each `ReviewedStep` in `state.reviewedSteps`, render:
   - The step label using `REVIEW_STEP_LABEL` copy.
-  - Each proposed dependency (from `step.proposals`) with Accept / Remove buttons.
+  - Each open proposal (from `step.proposals`, neither confirmed nor discarded) with an
+    Accept button. Remove is on a confirmed dependency, not on an open row.
   - Each confirmed dependency with a Remove button and an inline Rename form (not a
     modal dialog).
   - An "Add dependency" inline form (name input + kind selector, not a modal dialog).
@@ -339,8 +341,8 @@ from one place.
 - [x] Render a text field for the scenario name, using `SCENARIO_NAME_LABEL`.
 - [x] "Run rehearsal" button (id `run-rehearsal`) dispatches `RUN_REHEARSAL` and is
   enabled whenever there is at least one reviewed step.
-- [x] When a fixture was loaded, toggles are pre-populated from the LOAD_FIXTURE
-  action which seeds scenarioResources and scenarioAssumptions.
+- [x] The sample scenario of a fixture is applied by `ADVANCE_TO_SCENARIO` when the
+  text is exactly the fixture text, once per revision (T-W25), not by `LOAD_FIXTURE`.
 - [x] Create `apps/web/tests/ScenarioStage.test.tsx`:
   - All dependency names from reviewed steps appear as checkboxes.
   - Toggling a resource checkbox dispatches `TOGGLE_RESOURCE`.
@@ -959,6 +961,59 @@ fails on the old code. R1 to R3 each get a reducer level test and a rendered tes
   level and rendered (`__proto__` ticks in one click and survives a removal).
 - [x] R12: `ReviewStage.tsx` shows `REVIEW_STEP_COUNT`; `REVIEW_NO_STEPS` names `1)`.
   Test: rendered.
+- [x] Tests updated because they pinned changed behaviour are listed in the log entry.
+- [x] Add an entry to `docs/kiro-log.md` for this session.
+- [ ] Verify: `npm run typecheck`, `npm test` and `npm run build` pass at the root.
+
+---
+
+## T-W25 Third outside review, 2026-12-02: thirteen findings
+
+**Refs:** US-W1.6, US-W2.2, US-W2.2a, US-W2.4, US-W3.4, US-W3.7, US-W7.7; engine T-15
+**Goal:** fix S1 to S13 of the review of 7ef58ca..609ce79. This round fixes rules, not
+single cases. The invariant: a run may end in "All steps completed" only if every
+confirmed requirement of the current revision was ticked by the user, or came from the
+sample scenario of an unchanged fixture, and was visible as ticked on the scenario
+screen. And text the app could not read as the author meant must never vanish silently.
+Spec text first (`requirements.md`, `design.md`), then code, then tests that fail on the
+old code. Each P1 gets a reducer level test and a rendered test that replays the exact
+sequence from the review. Tests are in `apps/web/tests/thirdReview.test.ts` and
+`thirdReview.test.tsx`.
+
+- [x] S1 (P1): `pruneToggles` runs on `ADVANCE_TO_SCENARIO`, `RUN_REHEARSAL` and
+  `REPLAY`; `selectCurrentScenario` lists only confirmed and ticked names; US-W3.7 and
+  the import section of the design rewritten. `reducer.ts`, `selectors.ts`.
+- [x] S2 (P1): `LOAD_FIXTURE` sets the text only; `ADVANCE_TO_SCENARIO` seeds the
+  sample scenario of an exact fixture text once per revision (`seededRevisionIds` in
+  `types.ts`); US-W3.4. `reducer.ts`.
+- [x] S3 (P1): names trimmed in the extractor, the add form, the rename form and the
+  reducer; same trimmed name and kind on one line is one proposal; an untouched rename
+  closes the form and dispatches nothing; the reducer returns the state for a rename to
+  the same name and kind. `dependencyExtractor.ts`, `ReviewStage.tsx`, `reducer.ts`.
+- [x] S4 (P1): a closing fence line ends in spaces and tabs only, in `fences.ts` and
+  in the engine parser (T-15); US-1.7 and US-W2.2a; a property over trailing characters
+  in both packages.
+- [x] S5 (P1): both scanners see a fence that opens after a top level list marker, the
+  list item stays a step, the closer may be indented by the marker width plus three.
+- [x] S6: `unclosedFenceLine` in `fences.ts`; the note above the step list in
+  `ReviewStage.tsx` and `ReviewStage.css`; wording in `copy.ts`; criterion in
+  US-W2.2a.
+- [x] S7 (P2, regression from T-W24 R5): horizontal white space separators in a
+  Required line, including U+00A0 and the other Unicode space separators.
+  `dependencyExtractor.ts`.
+- [x] S8: a Required line may be indented with spaces or tabs; a Required line after a
+  list or quote marker gets a note (`findMarkedRequiredLines`, `REVIEW_MARKED_REQUIRED`);
+  US-W2.2 and the README section updated.
+- [x] S9 (P2, decided, spec and README only): a Required line that starts a line counts
+  inside a multi-line code span; US-W2.2a and one sentence in the README; one test pins
+  it. No other code change.
+- [x] S10 (P3): `ReportPanel.tsx` gives each action a counter value, ignores older
+  answers and invalidates on a view change; US-W7.7.
+- [x] S11 (P3): `toggles.ts` builds and prunes in one pass; a test with 4,000 names.
+- [x] S12 (P3, spec only): `design.md` (extractor algorithm, toggle paragraphs, Accept
+  all) and `tasks.md` (T-W10 row, T-W11 fixture line, T-W6) say what `requirements.md`
+  says.
+- [x] S13 (P3, spec only): US-W1.6 decides where the step count shows.
 - [x] Tests updated because they pinned changed behaviour are listed in the log entry.
 - [x] Add an entry to `docs/kiro-log.md` for this session.
 - [ ] Verify: `npm run typecheck`, `npm test` and `npm run build` pass at the root.

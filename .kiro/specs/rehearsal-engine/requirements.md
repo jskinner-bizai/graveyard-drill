@@ -35,13 +35,22 @@ inline code, or shell command SHALL be executed or evaluated.
 first non-whitespace characters are three or more backticks or three or more tildes,
 up to three leading spaces allowed), it SHALL NOT treat any line inside that fence as
 a step boundary. The fence closes on the next line that starts with the same fence
-character repeated at least as many times and nothing else but optional spaces. An
-unclosed fence runs to end of document. A line that starts with three or more
-backticks and has another backtick later on the same line is not a fence opener
-(CommonMark 4.5: the info string of a backtick fence cannot contain a backtick), so
-a code span such as three backticks, the words quiet mode, three backticks, opens no
-fence and a step heading after it is still found. A tilde fence may have backticks
-after the tildes.
+character repeated at least as many times, with at most three leading spaces, and
+nothing after the fence characters but spaces and tabs. A no-break space, a form feed
+or any other character after the fence characters means the line is not a closer, so
+the fence stays open. An unclosed fence runs to end of document. A line that starts
+with three or more backticks and has another backtick later on the same line is not a
+fence opener (CommonMark 4.5: the info string of a backtick fence cannot contain a
+backtick), so a code span such as three backticks, the words quiet mode, three
+backticks, opens no fence and a step heading after it is still found. A tilde fence
+may have backticks after the tildes.
+
+A fence can also open directly after a top level list marker (`-`, `*` or `+`, or
+digits followed by `.` or `)`, then one or more spaces), as in a line that is a hyphen,
+a space, three tildes and the word text. The same opener rules apply to the text after
+the marker. The list item is still a step, with the text after the marker as its title.
+The closing fence of such a block may be indented by up to the width of the marker and
+the spaces after it, plus three spaces. Lines inside the block start no step.
 
 **US-1.8:** When the input text contains CRLF, lone CR, or LF line endings (or any
 mix), the parser SHALL split on all three patterns. The resulting step ids, titles,

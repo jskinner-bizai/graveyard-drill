@@ -11,7 +11,7 @@ import {
   DB_FAILOVER_SCENARIO,
 } from "../fixtures.js";
 import type { Action, HistoryEntry, ReviewedStep, SessionState } from "./types.js";
-import { getToggle, mapFromNames, pruneToNames, withToggle } from "./toggles.js";
+import { getToggle, mapFromNames, pruneToNames, withToggle, withToggles } from "./toggles.js";
 import type { ToggleMap } from "./toggles.js";
 import { selectCurrentScenario, selectCurrentSteps, selectOpenProposals, selectRunbookTitle } from "./selectors.js";
 
@@ -64,7 +64,11 @@ function addDep(list: Dependency[], dep: Dependency): Dependency[] {
 
 // Keep only the toggles whose name and kind is a confirmed dependency of some step in
 // this revision. An open proposal is not a checkbox and is not run, so it keeps no
-// toggle alive. A name that comes back later starts unchecked (US-W3.7).
+// toggle alive. Ticks belong to confirmed dependencies only (US-W3.7). This runs on
+// remove, rename, ADVANCE_TO_SCENARIO, RUN_REHEARSAL and REPLAY, so a requirement that
+// is first accepted after the scenario screen was opened or a run was made starts
+// unchecked. SUBMIT_IMPORT is the one place a tick is carried over a name that is not
+// confirmed yet, so that a name accepted again after an edit keeps its tick.
 function pruneToggles(state: SessionState): SessionState {
   return {
     ...state,
@@ -110,19 +114,64 @@ function buildHistoryEntry(
   };
 }
 
-// Seed scenario toggle maps from fixture sample scenario.
-function seedTogglesFromScenario(
-  scenario: Scenario
-): { scenarioResources: ToggleMap; scenarioAssumptions: ToggleMap } {
-  let scenarioResources: ToggleMap = {};
-  let scenarioAssumptions: ToggleMap = {};
-  for (const name of scenario.availableResources) {
-    scenarioResources = withToggle(scenarioResources, name, true);
-  }
-  for (const name of scenario.confirmedAssumptions) {
-    scenarioAssumptions = withToggle(scenarioAssumptions, name, true);
-  }
-  return { scenarioResources, scenarioAssumptions };
+// The sample scenario of the fixture whose text this is exactly, or null. A document
+// that is not exactly a fixture text has no sample scenario (US-W3.4).
+function sampleScenarioFor(rawText: string): Scenario | null {
+  if (rawText === normalizeLineEndings(cacheFlushRaw)) return CACHE_FLUSH_SCENARIO;
+  if (rawText === normalizeLineEndings(dbFailoverRaw)) return DB_FAILOVER_SCENARIO;
+  return null;
+}
+
+// Apply the sample scenario of an unchanged fixture once per revision id in this
+// session: its name, and a tick for each of its names that is a confirmed dependency.
+// The revision id is remembered, so a tick the user removed afterwards is not put back.
+function seedSampleScenario(state: SessionState): SessionState {
+  const sample = sampleScenarioFor(state.rawText);
+  if (sample === null || state.parsed === null) return state;
+  const revisionId = parseRunbook(state.rawText).revisionId;
+  // The review must be of this very text.
+  if (revisionId !== state.parsed.revisionId) return state;
+  const seeded = state.seededRevisionIds ?? [];
+  if (seeded.includes(revisionId)) return state;
+  const resources = new Set(collectConfirmedNames(state.reviewedSteps, "resource"));
+  const assumptions = new Set(collectConfirmedNames(state.reviewedSteps, "assumption"));
+  return {
+    ...state,
+    scenarioName: sample.name,
+    scenarioResources: withToggles(
+      state.scenarioResources,
+      sample.availableResources.filter((n) => resources.has(n)),
+      true
+    ),
+    scenarioAssumptions: withToggles(
+      state.scenarioAssumptions,
+      sample.confirmedAssumptions.filter((n) => assumptions.has(n)),
+      true
+    ),
+    seededRevisionIds: [...seeded, revisionId],
+  };
+}
+
+// Run the engine on the current confirmed steps. Ticks that are not confirmed
+// dependencies are dropped first, so the scenario that is run and stored lists only
+// names that are confirmed and ticked.
+function runNow(state: SessionState): SessionState {
+  if (state.parsed === null) return state;
+  const pruned = pruneToggles(state);
+  const steps = selectCurrentSteps(pruned);
+  const scenario = selectCurrentScenario(pruned);
+  const trace = runRehearsal(steps, scenario, state.parsed.revisionId);
+  const entry = buildHistoryEntry(pruned, steps, scenario, trace);
+  const history = [...pruned.history, entry];
+  const stage = trace.outcome === "blocked" ? "dead-step" : "rehearsal";
+  return {
+    ...pruned,
+    stage,
+    currentTrace: trace,
+    currentMeta: entry.meta,
+    history,
+    viewingRun: null,
+  };
 }
 
 export function reduce(state: SessionState, action: Action): SessionState {
@@ -132,17 +181,12 @@ export function reduce(state: SessionState, action: Action): SessionState {
     }
 
     case "LOAD_FIXTURE": {
+      // Only the text. The sample scenario belongs to the fixture text, not to the
+      // button: it is applied by ADVANCE_TO_SCENARIO when the text is still exactly the
+      // fixture (US-W3.4), so replacing the text cannot carry it onto another document.
       const isCache = action.fixtureId === "cache-flush-drill";
       const rawText = normalizeLineEndings(isCache ? cacheFlushRaw : dbFailoverRaw);
-      const scenario = isCache ? CACHE_FLUSH_SCENARIO : DB_FAILOVER_SCENARIO;
-      const { scenarioResources, scenarioAssumptions } = seedTogglesFromScenario(scenario);
-      return {
-        ...state,
-        rawText,
-        scenarioName: scenario.name,
-        scenarioResources,
-        scenarioAssumptions,
-      };
+      return { ...state, rawText };
     }
 
     case "SUBMIT_IMPORT": {
@@ -224,9 +268,13 @@ export function reduce(state: SessionState, action: Action): SessionState {
     }
 
     case "RENAME_DEPENDENCY": {
+      // The name is trimmed where it enters. An empty name changes nothing.
+      const newName = action.newDep.name.trim();
+      if (newName.length === 0) return state;
       // The old dependency has the kind of the new one: a rename keeps the kind.
       const oldDep: Dependency = { name: action.oldName, kind: action.newDep.kind };
-      const newDep: Dependency = { name: action.newDep.name, kind: action.newDep.kind };
+      const newDep: Dependency = { name: newName, kind: action.newDep.kind };
+      // A rename to the same name and kind is no change at all.
       if (sameDep(oldDep, newDep)) return state;
       const reviewedSteps = state.reviewedSteps.map((rs) => {
         if (rs.parsed.id !== action.stepId) return rs;
@@ -256,9 +304,13 @@ export function reduce(state: SessionState, action: Action): SessionState {
     }
 
     case "ADD_DEPENDENCY": {
+      // The name is trimmed where it enters. An empty name adds nothing.
+      const name = action.dep.name.trim();
+      if (name.length === 0) return state;
+      const dep: Dependency = { name, kind: action.dep.kind };
       const reviewedSteps = state.reviewedSteps.map((rs) => {
         if (rs.parsed.id !== action.stepId) return rs;
-        return { ...rs, confirmed: addDep(rs.confirmed, action.dep) };
+        return { ...rs, confirmed: addDep(rs.confirmed, dep) };
       });
       return { ...state, reviewedSteps };
     }
@@ -287,7 +339,9 @@ export function reduce(state: SessionState, action: Action): SessionState {
     }
 
     case "ADVANCE_TO_SCENARIO": {
-      return { ...state, stage: "scenario" };
+      // The sample scenario of an unchanged fixture is applied once per revision, then
+      // every tick that is not a confirmed dependency is dropped (US-W3.4, US-W3.7).
+      return { ...pruneToggles(seedSampleScenario(state)), stage: "scenario" };
     }
 
     case "SET_SCENARIO_NAME": {
@@ -317,41 +371,11 @@ export function reduce(state: SessionState, action: Action): SessionState {
     }
 
     case "RUN_REHEARSAL": {
-      if (state.parsed === null) return state;
-      const steps = selectCurrentSteps(state);
-      const scenario = selectCurrentScenario(state);
-      const trace = runRehearsal(steps, scenario, state.parsed.revisionId);
-      const entry = buildHistoryEntry(state, steps, scenario, trace);
-      const meta = entry.meta;
-      const history = [...state.history, entry];
-      const stage = trace.outcome === "blocked" ? "dead-step" : "rehearsal";
-      return {
-        ...state,
-        stage,
-        currentTrace: trace,
-        currentMeta: meta,
-        history,
-        viewingRun: null,
-      };
+      return runNow(state);
     }
 
     case "REPLAY": {
-      if (state.parsed === null) return state;
-      const steps = selectCurrentSteps(state);
-      const scenario = selectCurrentScenario(state);
-      const trace = runRehearsal(steps, scenario, state.parsed.revisionId);
-      const entry = buildHistoryEntry(state, steps, scenario, trace);
-      const meta = entry.meta;
-      const history = [...state.history, entry];
-      const stage = trace.outcome === "blocked" ? "dead-step" : "rehearsal";
-      return {
-        ...state,
-        stage,
-        currentTrace: trace,
-        currentMeta: meta,
-        history,
-        viewingRun: null,
-      };
+      return runNow(state);
     }
 
     case "SELECT_HISTORY_ENTRY": {

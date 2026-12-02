@@ -147,6 +147,7 @@ interface SessionState {
   currentMeta: ReportMetadata | null;
   history: HistoryEntry[];           // oldest first; append-only
   viewingRun: number | null;         // run number being viewed; null means the latest run
+  seededRevisionIds?: string[];      // revisions whose fixture sample scenario was applied
 }
 ```
 
@@ -186,20 +187,38 @@ triggers I/O or side effects. Report generation and file download are handled in
 The initial state has `stage: "import"`, empty text, and empty history.
 
 Scenario toggle maps (`scenarioResources`, `scenarioAssumptions`) survive
-`RETURN_TO_IMPORT`, `RETURN_TO_REVIEW`, and a new `SUBMIT_IMPORT`. On `SUBMIT_IMPORT`,
-names that exist in the current map are kept as-is; names that are new start
-unavailable or unconfirmed (value `false`). Names that no longer appear in the new
-parsed steps are removed.
+`RETURN_TO_IMPORT`, `RETURN_TO_REVIEW`, and a new `SUBMIT_IMPORT`. Ticks belong to
+confirmed dependencies only. On `SUBMIT_IMPORT` the new map has one entry for every name
+that is an open proposal or confirmed in the new import. A name that is in the current
+map keeps its value, so after an edit the names accepted again keep their ticks, and a
+name that is new starts unavailable or unconfirmed (value `false`). Names that no longer
+appear are removed. This carry over is the only place a tick lives on a name that is not
+confirmed yet. `ADVANCE_TO_SCENARIO`, `RUN_REHEARSAL` and `REPLAY` each first call
+`pruneToggles`, which drops every entry whose name and kind is not a confirmed
+dependency of some step at that moment. So a requirement that is first accepted after
+the scenario screen was opened or a run was made starts unchecked. The scenario that is
+built for the engine, stored in the history entry and written in the report
+(`selectCurrentScenario`) lists only names that are confirmed on a reviewed step and
+ticked. The maps are built and pruned in one pass over the names (`toggles.ts`), never
+copied once per name.
 
 `SET_RAW_TEXT` stores the text with CRLF and lone CR converted to LF before storing.
 This keeps the editor text, the line numbers, and the revision id all consistent.
 
 `LOAD_FIXTURE` takes a `fixtureId` of `"cache-flush-drill"` or `"db-failover-drill"`.
-It sets `rawText` to the fixture text (normalised to LF), sets `scenarioName` to the
-sample scenario name, and seeds `scenarioResources` and `scenarioAssumptions` from the
-sample scenario (available resources and confirmed assumptions are toggled true). This
-lets a fixture rehearsal reach `RUN_REHEARSAL` in one click after `SUBMIT_IMPORT` and
-`ACCEPT_ALL_PROPOSALS`.
+It sets `rawText` to the fixture text (normalised to LF) and nothing else: no toggle and
+no scenario name. The sample scenario belongs to the fixture text, not to the button.
+`ADVANCE_TO_SCENARIO` applies it (`seedSampleScenario`) when the current text is exactly
+the text of a fixture and the parsed revision is that text, and that revision id is not
+in `seededRevisionIds`. Applying it sets `scenarioName` to the sample name, ticks each
+sample name that is a confirmed dependency, and adds the revision id to
+`seededRevisionIds`, an optional list on `SessionState`. A tick the user removed
+afterwards is not put back, because the revision id is already there. A document that is
+not exactly a fixture text is never seeded, whatever was loaded before it. This lets a
+fixture rehearsal reach `RUN_REHEARSAL` in one click after `SUBMIT_IMPORT`,
+`ACCEPT_ALL_PROPOSALS` and `ADVANCE_TO_SCENARIO`. After "Edit runbook", a changed step and
+a second pass through review, the new revision is not a fixture, so nothing is seeded
+and the earlier ticks, carried over by `SUBMIT_IMPORT`, are kept.
 
 `SUBMIT_IMPORT` on a document whose text did not change since the last parse (same
 revision id) keeps the existing `reviewedSteps` instead of discarding the review. This
@@ -207,9 +226,10 @@ lets the user return to import, make no changes, and submit again without losing
 
 `RETURN_TO_IMPORT` and `RETURN_TO_REVIEW` both set `viewingRun` back to `null`.
 
-`ACCEPT_ALL_PROPOSALS` accepts every `ProposedDependency` in every `ReviewedStep`,
-adds each to `confirmed`, and sets `reviewed: true` on every step. This is the "three
-clicks" path: load fixture, accept all, run rehearsal.
+`ACCEPT_ALL_PROPOSALS` accepts every open proposal in every `ReviewedStep` (a proposal
+that is neither confirmed nor discarded, see `selectOpenProposals`), adds each to
+`confirmed`, and sets `reviewed: true` on every step. A proposal the user discarded
+stays out. This is the "three clicks" path: load fixture, accept all, run rehearsal.
 
 `ReportMetadata.runbookTitle` is the text of the first level-one heading in the
 document (a line starting with one hash and a space). When no H1 is present it falls
@@ -313,15 +333,32 @@ function extractDependencies(step: ParsedStep): ProposedDependency[]
 Algorithm:
 
 1. Split `step.bodyText` into lines. The first line of `bodyText` is at
-   `step.sourceLines.startLine`; add the offset when recording `sourceLine`.
-2. For each line, test against `REQUIRED_LINE_RE`:
-   `/^Required:\s+(.+)$/i`
-3. In the captured group, find all tokens matching `` /`([^`]+)`\s*\((resource|assumption)\)/g ``.
-4. For each match, emit `{ name: match[1], kind: match[2], sourceLine }`.
+   `step.sourceLines.startLine`; add the offset when recording `sourceLine`. Lines that
+   `fencedLineFlags` marks are skipped.
+2. A line is a declaration candidate when it matches
+   `^[ \t]*Required:` followed by at least one horizontal white space character
+   (space, tab, no-break space and the other Unicode space separators), case
+   insensitive. The rest of the line is the declaration text.
+3. The declaration text is read as a whole, left to right, never with a global search:
+   one or more items, each `` `name` `` then optional horizontal white space then
+   `(resource)` or `(assumption)`, separated by commas with optional white space, and
+   one optional full stop at the end with nothing after it. Any other text, a stray
+   comma, a missing kind or a name that is empty once trimmed makes the whole line
+   invalid, and nothing is proposed from it.
+4. The name is trimmed. Two items on one line with the same trimmed name and kind are
+   one item. Emit `{ name, kind, sourceLine }` for each item.
 5. Only emit names where `step.bodyText.includes(name)` is true (belt-and-suspenders
-   guard against regex edge cases).
-6. Return proposals in document order. Duplicates within a step are allowed if the
-   same name appears on multiple `Required:` lines.
+   guard).
+6. Return proposals in document order. Identical declarations on different lines stay
+   two proposals, one per line, so "Accept" can carry the line of the clicked row.
+7. `findMalformedRequiredLines` returns the lines that start with `Required:` (after
+   optional spaces or tabs) outside a fence and fail step 3. `findMarkedRequiredLines`
+   returns the lines where `Required:` comes after a list marker or a quote marker.
+   They are not declarations. `StepCard` shows a note for each, in line order.
+
+A `Required:` line inside a code span that runs over several lines is still a
+declaration (deliberate, US-W2.2a): reading spans across lines could hide a real
+requirement, and blocking is the safe side.
 
 This function is pure. It takes a `ParsedStep` and returns an array. It never reads
 the DOM, never calls the engine, and never infers names beyond what is literally in the
@@ -1288,6 +1325,13 @@ level two or three (## or ###), or a list item at the left edge that starts with
 downloaded."), `ANNOUNCE_COPY_FAILED` ("Could not copy the report. It can still be
 downloaded.").
 
+Added on 2026-12-02 (T-W25): `REVIEW_MARKED_REQUIRED` ("Line {n} has Required: after a
+list or quote marker, so it was not read as a declaration and nothing was proposed from
+it. Start the line with Required: and indent it with spaces if it belongs to a list
+item."), `REVIEW_UNCLOSED_FENCE` ("A code fence opened on line {n} and was never closed.
+Everything from line {n} to the end was read as code, so steps and Required lines there
+were not read.").
+
 The wording of the exported report (title, field names, headings, the three disclaimer
 sentences) is not in this table. It lives in `packages/engine/src/report.ts` only.
 
@@ -1321,8 +1365,9 @@ step id, because the id is derived from the source line.
 
 ## Fixture sample scenarios
 
-These are pre-loaded when the corresponding fixture is selected. They are defined
-as constants in the web app, not in the engine.
+These are applied by `ADVANCE_TO_SCENARIO` when the document is exactly the text of the
+corresponding fixture, once per revision id in a session (not when the fixture button is
+pressed). They are defined as constants in the web app, not in the engine.
 
 ### cache-flush-drill sample scenario
 
@@ -1480,10 +1525,9 @@ type so a hand-built `ReviewedStep` still types; the reducer reads them with a d
 `selectConfirmedLine(step, dep)` returns the line or null, and the confirmed row shows
 it with `REVIEW_SOURCE_LINE`.
 
-**Scenario toggles.** After `REMOVE_DEPENDENCY` and `RENAME_DEPENDENCY` the reducer
-drops every toggle whose name and kind is no longer confirmed by any step or proposed
-and open on any step. `SUBMIT_IMPORT` merges against open proposals and confirmed
-dependencies. A name that comes back starts unchecked.
+**Scenario toggles.** Superseded by "Toggle ticks (S1)" below: after remove and rename
+the reducer drops every toggle whose name and kind is not a confirmed dependency of some
+step. An open proposal keeps no toggle alive. A name that comes back starts unchecked.
 
 **Fences.** `src/fences.ts` exports `fencedLineFlags(lines)`, one boolean per line,
 true for the opening line, the lines inside and the closing line of a fence. It uses
@@ -1532,7 +1576,7 @@ border-strong (the primary button at rest), and bg on lantern (the skip link on 
 backtick opener is three or more backticks with no other backtick on the rest of the
 line (CommonMark 4.5). A tilde opener is three or more tildes with anything after. A
 code span line therefore opens no fence and the extractor still reads the `Required:`
-line after it.
+line after it. Extended in the third review: see "Fences (S4, S5, S6)" below.
 
 **Rename draft (R2).** `StepCard` keeps `renaming: Dependency | null`, the name and
 kind the form was opened on. The form shows on the confirmed row that equals it. Save
@@ -1541,8 +1585,9 @@ nothing is dispatched. No other pending state in the stage components is an inde
 add form holds a text value and a kind choice.
 
 **Toggle retention (R3).** `pruneToggles` collects names from confirmed dependencies
-only, over every step. `SUBMIT_IMPORT` still seeds the map from proposals and confirmed
-names, because a fixture seeds its sample scenario before anything is accepted.
+only, over every step. `SUBMIT_IMPORT` still seeds the map from open proposals and
+confirmed names, so a name accepted again after an edit keeps its tick. Which actions
+call `pruneToggles` is in "Toggle ticks (S1)" below.
 
 **Earlier blocked run (R4).** In `DeadStepStage`, when `state.viewingRun` is not null,
 a `details` element (class `dead-step-stage__full-text`, closed by default) follows the
@@ -1571,6 +1616,75 @@ write and prune of the two maps goes through it. The maps stay `Record<string, b
 
 **Step count (R12).** `ReviewStage` shows `REVIEW_STEP_COUNT` under its heading, from
 `state.reviewedSteps.length`. `REVIEW_NO_STEPS` names the `1)` marker.
+
+### Third outside review, 2026-12-02 (S1 to S13)
+
+The invariant: a run may end in "All steps completed" only if every confirmed
+requirement of the current revision was ticked by the user, or came from the sample
+scenario of an unchanged fixture, and was visible as ticked on the scenario screen. And
+text the app could not read as the author meant must never vanish silently. These are
+rules, not single cases.
+
+**Toggle ticks (S1).** Ticks belong to confirmed dependencies only. `pruneToggles`
+runs on remove, rename, `ADVANCE_TO_SCENARIO`, `RUN_REHEARSAL` and `REPLAY` (the last
+two through `runNow`, which prunes before it builds the steps and the scenario).
+`SUBMIT_IMPORT` is unchanged and carries ticks over names that are open proposals or
+confirmed, so names accepted again after an edit keep their ticks. `selectCurrentScenario`
+lists a name only when it is ticked and confirmed on a reviewed step, so the scenario in
+the history entry and the report cannot list a name the user never confirmed.
+
+**Fixture sample scenario (S2).** `LOAD_FIXTURE` sets the text only. `seedSampleScenario`
+runs inside `ADVANCE_TO_SCENARIO`: the text must equal a fixture text exactly, the
+parsed revision must be that text, and the revision id must not be in
+`seededRevisionIds`. Then the sample name and the ticks for its confirmed names are
+applied and the id is remembered.
+
+**Trimmed names (S3).** The extractor trims the text inside the backticks and rejects a
+name that is empty after trimming. Items with the same trimmed name and kind on one line
+are one item. The add form and the rename form trim, and so do `ADD_DEPENDENCY` and
+`RENAME_DEPENDENCY` in the reducer. The rename form closes without a dispatch when the
+trimmed value equals the original name, and the reducer returns the state unchanged for
+a rename to the same name and kind.
+
+**Fences (S4, S5, S6).** A closing fence line is `^ {0,N}c{len,}[ \t]*$`: the fence
+character at least as many times as the opener, N leading spaces at most (3, or the
+marker width plus 3 for a block opened after a list marker), then spaces and tabs only.
+`\s` is not used, so a no-break space or a form feed after the fence characters is not
+a closer. A fence can open after a top level list marker (`[-*+]` or digits with `.` or
+`)`, then spaces or tabs); the rule for the text after the marker is the opener rule.
+The line is still a step. `fences.ts` exports `fencedLineFlags` and
+`unclosedFenceLine(lines)`, which returns the 1-based number of the line that opened a
+fence still open at the last line, or null. `ReviewStage` shows
+`REVIEW_UNCLOSED_FENCE(line)` in a `review-stage__fence-note` paragraph under the step
+count and above the step list.
+
+**Required line separators (S7).** Horizontal white space in a Required line is the
+class space, tab, U+00A0, U+1680, U+2000 to U+200A, U+202F, U+205F and U+3000. Fence
+padding stays strict (S4).
+
+**Indented and marked Required lines (S8).** A Required line may be indented with
+spaces or tabs and is read as a declaration. `findMarkedRequiredLines` returns lines
+where `Required:` follows a list marker or a quote marker; `StepCard` shows
+`REVIEW_MARKED_REQUIRED(line)` for each, merged with the malformed notes in line order.
+
+**Multi-line code span (S9).** Decision: no change in code. A Required line that starts
+a line outside a fence counts even inside a code span that spans lines. It errs on the
+side of blocking. The README says to put examples in a fence.
+
+**Report feedback (S10).** `ReportPanel` keeps `latestAction`, a ref counter. Copy and
+export each take the next value; a clipboard answer is used only when its value is still
+the latest, the viewed run is the one that asked, and the panel is mounted. The cleanup
+of the effect keyed on the run number takes a value too, so an answer started before a
+view change stays ignored when the same run comes back.
+
+**One pass (S11).** `toggles.ts` creates the output map once and defines each own
+property once (`mapFromNames`, `pruneToNames`, `withToggles`). `withToggle` copies once
+and is used for a single name.
+
+**Spec text (S12, S13).** The extractor algorithm, the toggle paragraphs and the
+Accept all paragraph above, and the T-W10 sub-step in `tasks.md`, now say what
+`requirements.md` says. US-W1.6 decides where the step count shows: the import screen
+after a parse and the review screen, not saved runs.
 
 ---
 

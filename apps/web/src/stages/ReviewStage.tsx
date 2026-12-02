@@ -29,13 +29,16 @@ import {
   REVIEW_SOURCE_LINE,
   REVIEW_NO_STEPS,
   REVIEW_MALFORMED_REQUIRED,
+  REVIEW_MARKED_REQUIRED,
+  REVIEW_UNCLOSED_FENCE,
   REVIEW_STEP_COUNT,
   REVIEW_BTN_BACK,
   SOURCE_DOCUMENT_HEADING,
   STEP_ID_TAG,
 } from "../copy.js";
 import { LineGutter } from "../components/LineGutter.js";
-import { findMalformedRequiredLines } from "../extractor/dependencyExtractor.js";
+import { findMalformedRequiredLines, findMarkedRequiredLines } from "../extractor/dependencyExtractor.js";
+import { unclosedFenceLine } from "../fences.js";
 import {
   selectAllReviewed,
   selectConfirmedLine,
@@ -91,7 +94,10 @@ function StepCard({ rs, index, dispatch }: StepCardProps): JSX.Element {
     // The original dependency must still be there. If not, close the form and change
     // nothing.
     const dep = rs.confirmed.find((d) => d.name === renaming.name && d.kind === renaming.kind);
-    if (dep === undefined || renameValue.trim().length === 0) {
+    const trimmed = renameValue.trim();
+    // An empty value, or a value that is the same name once trimmed, changes nothing:
+    // the form closes and nothing is dispatched.
+    if (dep === undefined || trimmed.length === 0 || trimmed === dep.name) {
       setRenaming(null);
       return;
     }
@@ -99,7 +105,7 @@ function StepCard({ rs, index, dispatch }: StepCardProps): JSX.Element {
       type: "RENAME_DEPENDENCY",
       stepId,
       oldName: dep.name,
-      newDep: { name: renameValue.trim(), kind: dep.kind },
+      newDep: { name: trimmed, kind: dep.kind },
     });
     setRenaming(null);
   }
@@ -124,6 +130,12 @@ function StepCard({ rs, index, dispatch }: StepCardProps): JSX.Element {
   // Lines that start with Required: but are not a valid declaration propose nothing, so
   // each is named here and a typing mistake cannot hide a real requirement (US-W2.2).
   const malformedLines = findMalformedRequiredLines(rs.parsed);
+  // Lines with Required: after a list or quote marker are not read as declarations
+  // either (S8). Both kinds of note are shown in line order.
+  const notes = [
+    ...malformedLines.map((line) => ({ line, text: REVIEW_MALFORMED_REQUIRED(line) })),
+    ...findMarkedRequiredLines(rs.parsed).map((line) => ({ line, text: REVIEW_MARKED_REQUIRED(line) })),
+  ].sort((a, b) => a.line - b.line);
 
   return (
     <div className="review-step">
@@ -136,9 +148,9 @@ function StepCard({ rs, index, dispatch }: StepCardProps): JSX.Element {
         <p className="review-step__status review-step__status--unreviewed">{REVIEW_UNREVIEWED}</p>
       )}
 
-      {malformedLines.map((line) => (
-        <p key={line} className="review-step__note">
-          {REVIEW_MALFORMED_REQUIRED(line)}
+      {notes.map((note) => (
+        <p key={note.line} className="review-step__note">
+          {note.text}
         </p>
       ))}
 
@@ -276,11 +288,17 @@ export function ReviewStage({ dispatch, state }: ReviewStageProps): JSX.Element 
   }
 
   const noSteps = state.reviewedSteps.length === 0;
+  // A fence still open at the last line turned everything after it into code (S6).
+  const openFenceLine = unclosedFenceLine(state.rawText.split("\n"));
 
   return (
     <div className="review-stage">
       <h2 className="stage-heading">{REVIEW_HEADING}</h2>
       <p className="review-stage__step-count">{REVIEW_STEP_COUNT(state.reviewedSteps.length)}</p>
+
+      {openFenceLine !== null && (
+        <p className="review-stage__fence-note">{REVIEW_UNCLOSED_FENCE(openFenceLine)}</p>
+      )}
 
       {noSteps && (
         <div className="review-stage__no-steps">

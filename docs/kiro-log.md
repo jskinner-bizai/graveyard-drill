@@ -1288,3 +1288,81 @@ Web tests, `apps/web/tests`:
 **Not verified:** no check was run in this session. `npm run typecheck`, `npm test` and `npm run build` are to be run, and the Stop hook is expected to run the first two at the end of the session. The Verify sub-steps of T-W24 and T-14 are unticked.
 
 **Checks run after this session (by hand, 2026-12-02, 2:08 PM):** the session ran from 1:58 PM to 2:07 PM. The Stop hook ran the typecheck and the tests at the first stop and both passed (82 engine tests, 546 web tests), so nothing was handed back. Checks afterwards: npm install ok, typecheck clean, 82 engine tests passing, 546 web tests passing, build clean. A headless Chromium walk of the built app at 1280, 900 and 360 pixels wide, 17 screens each, finished with no errors, no console messages, no request leaving the page and no horizontal scroll. The walk does not open the new details element or type a malformed Required line, so those two rest on the rendered tests.
+
+---
+
+## 2026-12-02 (sixth session)
+
+**Surface:** Kiro CLI chat, model Auto. No shell access in this session; every change is a static file edit. Three shell calls were attempted (one to list files, two to check availability) and were refused, so nothing came from them. Nothing below was run.
+
+**Prompt summary:** User gave the state of commit 609ce79 (checks on 2026-12-02, 2:08 PM: npm install ok, typecheck clean, 82 engine tests and 546 web tests passing, build clean) and the third outside review of 7ef58ca..609ce79, verdict FAIL. Five more sequences still ended in "All steps completed" without a tick, and one P2 was a regression from the fifth session. The ask: fix S1 to S13 as rules, not single cases, spec first (requirements and design, then T-W25 and T-15 with one sub-step per item), then code, then tests that fail on the old code. `docs/reviews/2026-12-02-second-fixes.md` was read and not edited, and `docs/reviews/2026-12-02-review-fixes.md` was not touched. `tools/verify-on-stop.mjs`, `scripts/house-rules.mjs` and `.kiro/hooks` were not touched.
+
+**The third outside review came back FAIL.** One line per item:
+
+- S1 (P1): an open proposal carried an old tick through a changed import, so a requirement accepted after a run started checked. `ADVANCE_TO_SCENARIO`, `RUN_REHEARSAL` and `REPLAY` now drop every tick that is not a confirmed dependency first (`pruneToggles` in `reducer.ts`, `runNow` for the two runs), and `selectCurrentScenario` lists only names that are ticked and confirmed on a reviewed step, so the stored scenario cannot list A. `SUBMIT_IMPORT` carry over is unchanged. US-W3.7 and the design were rewritten.
+- S2 (P1): `LOAD_FIXTURE` put the sample scenario into the toggle maps, and a replaced text kept it. `LOAD_FIXTURE` now sets the text only. `ADVANCE_TO_SCENARIO` applies the sample (name and ticks for confirmed names) when the text is exactly a fixture and its revision id is not in the new optional `seededRevisionIds`, then remembers it. US-W3.4 and the design were rewritten.
+- S3 (P1): `gate` and `gate ` were two proposals and an untouched Save merged one into a ticked row. The extractor trims the name and rejects an empty one, same trimmed name and kind on one line is one item, the reducer trims on add and rename, an untouched or same-name rename closes the form and dispatches nothing, and `RENAME_DEPENDENCY` to the same name and kind returns the state.
+- S4 (P1): `\s*` after the closing fence characters let a no-break space or a form feed close the fence. Both `fences.ts` and the engine `parser.ts` now end the closer in `[ \t]*$`.
+- S5 (P1): both scanners missed a fence that opens after a top level list marker, so the indented closer opened a new fence that ran to the end. Both now read the opener after `[-*+]` or digits with `.` or `)` and spaces, the list item is still a step, and the closer may have the marker width (marker and the spaces after it) plus three spaces.
+- S6: added `unclosedFenceLine` in `fences.ts` and a note above the step list in review (`REVIEW_UNCLOSED_FENCE`, class `review-stage__fence-note`). Criterion in US-W2.2a.
+- S7 (P2, the regression from the fifth session): the stricter Required parser in the fifth session accepted only space and tab, so a pasted no-break space turned a requirement into a malformed note and Accept all dropped it. Any horizontal white space (space, tab, U+00A0, U+1680, U+2000 to U+200A, U+202F, U+205F, U+3000) now separates the parts. Fence padding stays strict.
+- S8: a Required line may be indented with spaces or tabs and is read. A Required line after a list or quote marker gets its own note (`findMarkedRequiredLines`, `REVIEW_MARKED_REQUIRED`). US-W2.2 and the README section were updated.
+- S9 (P2, decided, spec and README only): a Required line that starts a line counts inside a multi-line code span. Said in US-W2.2a, one sentence in the README, one test pins it. No code change.
+- S10 (P3): `ReportPanel` gives each copy or export a counter value, ignores older answers, and the effect cleanup on a view change takes a value too. US-W7.7.
+- S11 (P3): `toggles.ts` builds and prunes in one pass (new `withToggles` for the seed), no copy per name.
+- S12 (P3, spec only): design.md (extractor algorithm, scenario toggle paragraphs, Toggle retention, Accept all paragraph, fixture sample section) and tasks.md (T-W10 Accept/Remove row, T-W11 fixture line, T-W6 wording) now say what requirements.md says.
+- S13 (P3, spec only): US-W1.6 decides that the step count shows on the import screen after a parse and on the review screen, and not on saved runs.
+
+**Spec, in the order written:** engine `requirements.md` (US-1.7), `design.md` (parser fence step) and `tasks.md` (T-15) first, then web `requirements.md` (US-W1.6, W2.2, W2.2a, W2.4, W3.4, W3.7, W7.7), `design.md` (state model, extractor, third review section, copy, fixtures) and `tasks.md` (T-W25), then the code, then the tests. The README was edited after the code.
+
+**Files changed**
+
+Spec and docs:
+- `.kiro/specs/rehearsal-engine/requirements.md`, `design.md`, `tasks.md`: US-1.7, the parser fence step, T-15 (Verify unticked).
+- `.kiro/specs/web-rehearsal/requirements.md`, `design.md`, `tasks.md`: as above, T-W25 (Verify unticked).
+- `README.md`: two paragraphs in Writing a runbook it can read.
+- `docs/kiro-log.md`: this entry.
+
+Engine:
+- `packages/engine/src/parser.ts`: `Fence` type with a closer indent, `fenceIn`, `parseFenceOpen` with the list marker rule, `isFenceClose` with `[ \t]*$`, and the step boundary for a list item that opens a fence.
+- `packages/engine/tests/fenceTrailing.test.ts`: new. A property over trailing characters, the review documents for S4 and S5, closer indent limits.
+
+Web source, `apps/web/src`:
+- `fences.ts`: rewritten around one scan; `fencedLineFlags` and `unclosedFenceLine`.
+- `extractor/dependencyExtractor.ts`: rewritten: horizontal white space class, indent, trim, same-line dedupe, `findMarkedRequiredLines`.
+- `session/toggles.ts`: one pass build and prune, `withToggles`.
+- `session/reducer.ts`: `LOAD_FIXTURE`, `seedSampleScenario`, `runNow`, trim on add and rename.
+- `session/selectors.ts`: `selectCurrentScenario` lists confirmed and ticked names only.
+- `session/types.ts`: optional `seededRevisionIds`.
+- `stages/ReviewStage.tsx`, `stages/ReviewStage.css`: rename close without dispatch, merged notes, unclosed fence note and its rule.
+- `components/ReportPanel.tsx`: action counter.
+- `copy.ts`: `REVIEW_MARKED_REQUIRED`, `REVIEW_UNCLOSED_FENCE`.
+
+Web tests, `apps/web/tests`:
+- `thirdReview.test.ts`: new. Reducer, extractor and fence tests for S1 to S9 and S11, including a 4,000 name case that asserts behaviour and has no clock assertion.
+- `thirdReview.test.tsx`: new. Rendered replays of the review sequences for S1 to S8 and S10, plus the README walk and the db-failover walk.
+
+**Existing tests I changed, and why**
+- `session.test.ts`: the three `LOAD_FIXTURE cache-flush-drill` tests that expected `LOAD_FIXTURE` to set the scenario name and seed both toggle maps (sets scenarioName, seeds scenarioResources, seeds scenarioAssumptions) are replaced by five tests of the new rule: nothing before the scenario screen, and name and both maps seeded by `ADVANCE_TO_SCENARIO`. The old rule is the thing S2 removes.
+- `smoke.test.ts`: the helper that clicked the sample names after `ADVANCE_TO_SCENARIO` is gone. The text is exactly the fixture, so the scenario screen now seeds the sample, and clicking the same names again would clear them. Step 3 asserts the seeded name and ticks instead.
+- `secondReview.test.ts`: the test "does not report a Required line inside a fence or an indented one" pinned that an indented Required line is ignored. S8 says it is read. It is split into a fence test and a test that an indented valid line is proposed and an indented invalid line is reported.
+
+**Decisions and readings you may want to change**
+- S3, "one proposal with the first line": I collapse items with the same trimmed name and kind on one Required line only. Identical declarations on different lines stay two proposals, because US-W2.5 and the R7 tests ask for a row per line so that Accept carries the clicked line. If you want one proposal per step, US-W2.5 and two tests change.
+- S5, closer indent: "the width of the marker plus three spaces" is read as the marker and the spaces after it, so `- ` allows five leading spaces. Same in both scanners.
+- S1: `selectCurrentScenario` uses confirmed names of reviewed steps only (the names the scenario screen shows), while `pruneToggles` uses confirmed names of every step.
+- S6: the note shows on the review screen also when there are no steps.
+- S10: an export takes a counter value too, so a copy that settles after a download cannot overwrite "Downloaded."
+- S8: a list marker needs a space or tab after it, a quote marker does not.
+
+**Could not fix, or not checked**
+- Nothing was run: no typecheck, no test, no build. I checked by reading that each new test would fail on the old code. The reducer level S4 and S5 tests and the S11 tests only fail on the old code through behaviour, and the S11 case would only be slow, not red, on the old code.
+- I could not list directories. I did not open `App.test.tsx`, `CorrectReplay.test.tsx`, `accessibility.test.tsx`, `ReviewStage.test.tsx`, `ImportStage.test.tsx`, `lantern.test.ts`, `resultScreenStyles.test.tsx` and the rest of `reviewFindings.test.tsx`. Any of them that clicks the sample names after `ADVANCE_TO_SCENARIO` on an exact fixture text, or pins the old extractor on an indented or no-break-space Required line, will fail and the Stop hook will show it.
+- The engine tests `packages/engine/tests/parser.test.ts` and the P-11 property were not reopened. A generator that closes a fence with trailing characters other than spaces would now fail.
+- `ReviewStage.tsx` reads `state.rawText` for the open fence note, which is the parsed text on the review screen.
+- No browser view, no 360px check. The new note has no contrast row of its own: it uses `--color-text-primary` on the page background, which already has one.
+- Not changed, as asked: the double parse on the import screen, the Stop hook state file, the session ids in `docs/hook-runs.jsonl`.
+
+**Not verified:** no check was run in this session. `npm run typecheck`, `npm test` and `npm run build` are to be run, and the Stop hook is expected to run the first two at the end of the session. The Verify sub-steps of T-W25 and T-15 are unticked.
+
+**Checks run after this session (by hand, 2026-12-02, 2:40 PM):** the session ran from 2:21 PM to 2:35 PM. The Stop hook ran the typecheck and the tests at the first stop and both passed (90 engine tests, 598 web tests), so nothing was handed back. Checks afterwards: npm install ok, typecheck clean, 90 engine tests passing, 598 web tests passing, build clean. The built app was then driven in headless Chromium through nine sequences: the README walk (blocked at step 3 with the sample ticks, blocked at step 3 again after the edit with the earlier ticks kept, completed after the one new tick), the db-failover walk (completed), and the review sequences for S1 to S5, S7 and S8 with the unclosed fence note of S6. Each one blocked where it should and none reached a completed run without its tick. The walk at 1280, 900 and 360 pixels wide, 17 screens each, finished with no errors, no console messages, no request leaving the page and no horizontal scroll.

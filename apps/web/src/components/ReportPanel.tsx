@@ -26,6 +26,11 @@ export function ReportPanel({ entry, onAnnounce }: ReportPanelProps): JSX.Elemen
   const viewedRun = useRef(entry.runNumber);
   viewedRun.current = entry.runNumber;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Every action takes the next value. Only the answer of the latest action may show or
+  // announce anything, so an older clipboard answer that settles late is ignored (S10).
+  // A change of the viewed entry takes a value too, so an answer that started before the
+  // change stays ignored even if the same run comes back.
+  const latestAction = useRef(0);
 
   function clearTimer(): void {
     if (timer.current !== null) {
@@ -37,6 +42,7 @@ export function ReportPanel({ entry, onAnnounce }: ReportPanelProps): JSX.Elemen
   // When the viewed entry changes, the old feedback and its timeout go away.
   useEffect(() => {
     return () => {
+      latestAction.current += 1;
       clearTimer();
       setFeedback(null);
     };
@@ -63,6 +69,8 @@ export function ReportPanel({ entry, onAnnounce }: ReportPanelProps): JSX.Elemen
   }
 
   function handleExport(): void {
+    // A download is an action too: a copy that settles after it must not overwrite it.
+    latestAction.current += 1;
     const text = buildReportText(entry);
     const blob = new Blob([text], { type: "text/plain" });
     const url = URL.createObjectURL(blob);
@@ -78,9 +86,12 @@ export function ReportPanel({ entry, onAnnounce }: ReportPanelProps): JSX.Elemen
   function handleCopy(): void {
     const text = buildReportText(entry);
     const run = entry.runNumber;
-    // Report an answer only while the run that asked is still the viewed run.
+    latestAction.current += 1;
+    const action = latestAction.current;
+    // Report an answer only while this is the latest action and the run that asked is
+    // still the viewed run.
     const settle = (visible: string, announced: string): void => {
-      if (!alive.current || viewedRun.current !== run) return;
+      if (!alive.current || viewedRun.current !== run || latestAction.current !== action) return;
       showStatus(run, visible);
       onAnnounce(announced);
     };

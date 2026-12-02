@@ -160,7 +160,14 @@ Design note: SHA-256 gives collision resistance sufficient for the product's pur
      three backticks, text, three backticks is plain text and opens nothing. A tilde
      opener may have backticks after the tildes.
    - The fence closes on the next line that starts with the same fence character
-     repeated at least as many times and nothing else but optional trailing spaces.
+     repeated at least as many times, with at most three leading spaces, and nothing
+     after the fence characters but spaces and tabs (`[ \t]*$`). `\s` is not used: a
+     no-break space or a form feed after the fence characters means the line is not a
+     closer (T-15, S4).
+   - A fence can open after a top level list marker (`[-*+]` or digits then `.` or `)`,
+     then one or more spaces). The opener rules above apply to the text after the
+     marker. The line is still a step boundary. The closer of that block may have up to
+     marker width (marker plus the spaces after it) plus three leading spaces (T-15, S5).
    - An unclosed fence runs to end of document.
    - Lines inside a fence are skipped for step detection (but are retained in
      bodyText verbatim).

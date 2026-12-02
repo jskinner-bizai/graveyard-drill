@@ -68,6 +68,11 @@ export interface SessionState {
   currentMeta: ReportMetadata | null;
   history: HistoryEntry[];
   viewingRun: number | null;
+  /**
+   * Revision ids whose fixture sample scenario has been applied in this session, so a
+   * tick the user removed afterwards is not put back (US-W3.4). Absent means none.
+   */
+  seededRevisionIds?: string[];
 }
 
 export type FixtureId = "cache-flush-drill" | "db-failover-drill";

@@ -182,9 +182,20 @@ describe("R5: a Required declaration is validated as a whole line", () => {
     }
   });
 
-  it("does not report a Required line inside a fence or an indented one", () => {
-    const step = firstStep(lines("## S", "```", "Required: nonsense", "```", "  Required: indented"));
+  it("does not report a Required line inside a fence", () => {
+    const step = firstStep(lines("## S", "```", "Required: nonsense", "```"));
     expect(findMalformedRequiredLines(step)).toEqual([]);
+  });
+
+  // Changed in T-W25 (S8): an indented Required line is a declaration (it is how a
+  // Required line is written under a list item), so an invalid indented one is reported.
+  it("reads an indented Required line as a declaration, and reports an invalid indented one", () => {
+    const ok = firstStep(lines("## S", "  Required: `indented` (resource)"));
+    expect(extractDependencies(ok).map((p) => p.name)).toEqual(["indented"]);
+    expect(findMalformedRequiredLines(ok)).toEqual([]);
+    const bad = firstStep(lines("## S", "  Required: indented"));
+    expect(extractDependencies(bad)).toEqual([]);
+    expect(findMalformedRequiredLines(bad)).toEqual([2]);
   });
 
   it("the ten Required lines of the two fixtures give the same proposals as before", () => {

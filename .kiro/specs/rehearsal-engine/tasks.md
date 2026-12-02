@@ -336,6 +336,38 @@ then code, then a regression test that fails on the old code.
 
 ---
 
+## T-15 Third outside review, 2026-12-02: engine findings
+
+**Refs:** US-1.7
+**Goal:** fix the engine side of the third review of 7ef58ca..609ce79. The rule is the
+same in `packages/engine/src/parser.ts` and `apps/web/src/fences.ts`. Spec text first,
+then code, then tests that fail on the old code.
+
+- [x] S4, spec: US-1.7 in `requirements.md` says a closing fence line may be followed
+  by spaces and tabs only. A no-break space, a form feed or any other character after
+  the fence characters means the line is not a closer. The fence paragraph of
+  `design.md` says the same.
+- [x] S4, code: `isFenceClose` in `packages/engine/src/parser.ts` ends in `[ \t]*$`,
+  not `\s*$`.
+- [x] S4, tests: `packages/engine/tests/fenceTrailing.test.ts`. A property over
+  generated trailing characters (a no-break space, a form feed and the other characters
+  `\s` matches, with spaces and tabs mixed in): only spaces and tabs close the fence.
+  The review document (a no-break space after three tildes) keeps the heading after it
+  out of a fence it did not close.
+- [x] S5, spec: US-1.7 and the design say a fence can open directly after a top level
+  list marker, the list item is still a step, and the closer may be indented by up to
+  the marker width plus three spaces.
+- [x] S5, code: `parseFenceOpen` and the scan loop in `parser.ts` read the opener
+  after a top level list marker, push the step boundary for that line, and use the
+  wider closer indent for that block.
+- [x] S5, tests: `packages/engine/tests/fenceTrailing.test.ts`. The review document
+  (Prepare, the list item with the fenced example, Release) gives three steps. Lines
+  inside the block start no step. A closer indented by marker width plus three spaces
+  closes, one more space does not.
+- [ ] Verify: `npm test` exits 0 at the root, `npm run typecheck` passes.
+
+---
+
 ## Completion checklist
 
 All tasks done when:

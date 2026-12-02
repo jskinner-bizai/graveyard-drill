@@ -41,6 +41,10 @@ Required: `cache-host-reachable` (resource), `ops-team-notified` (assumption)
 
 A resource is something that has to exist or be reachable. An assumption is something you are taking on trust. The app only proposes dependencies that are written in the document, each one points back at its line, and nothing is used in a rehearsal until you have confirmed it. Anything inside a code block is left alone.
 
+A `Required:` line starts the line, or is indented with spaces or tabs when it sits under a list item. If `Required:` comes after a list marker or a quote marker, the line is not read as a declaration and the review screen says so. A line that starts with `Required:` and is not a valid declaration gets a note too, so a typing mistake cannot hide a requirement. If a code fence is never closed, review says which line opened it and that everything after it was read as code.
+
+A `Required:` line that starts a line counts even when it sits inside an inline code span that runs over several lines. That errs on the side of blocking. Put examples in a fenced code block.
+
 The two runbooks in `fixtures` are fictional. Use them as a pattern.
 
 ## What a passing run means

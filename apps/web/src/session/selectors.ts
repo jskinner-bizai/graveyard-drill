@@ -115,13 +115,25 @@ export function selectCurrentScenario(state: SessionState): Scenario {
   const availableResources: string[] = [];
   const confirmedAssumptions: string[] = [];
 
+  // The scenario lists only names that are ticked and are a confirmed dependency of
+  // some reviewed step, the same names the scenario screen shows as checkboxes and the
+  // run uses (US-W3.7). A tick for any other name is not part of the scenario.
+  const confirmedResources = new Set<string>();
+  const confirmedAssumptionNames = new Set<string>();
+  for (const rs of state.reviewedSteps) {
+    if (!rs.reviewed) continue;
+    for (const dep of rs.confirmed) {
+      (dep.kind === "resource" ? confirmedResources : confirmedAssumptionNames).add(dep.name);
+    }
+  }
+
   for (const [name, toggled] of Object.entries(state.scenarioResources)) {
-    if (toggled) {
+    if (toggled && confirmedResources.has(name)) {
       availableResources.push(name);
     }
   }
   for (const [name, toggled] of Object.entries(state.scenarioAssumptions)) {
-    if (toggled) {
+    if (toggled && confirmedAssumptionNames.has(name)) {
       confirmedAssumptions.push(name);
     }
   }

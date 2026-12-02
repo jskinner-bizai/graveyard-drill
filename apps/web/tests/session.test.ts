@@ -411,20 +411,51 @@ describe("LOAD_FIXTURE cache-flush-drill", () => {
     expect(s.rawText).toBe(cacheFlushRaw.replace(/\r\n|\r/g, "\n"));
   });
 
-  it("sets scenarioName from sample scenario", () => {
+  // S2 (T-W25): the sample scenario belongs to the fixture text. LOAD_FIXTURE sets the
+  // text only. ADVANCE_TO_SCENARIO applies the sample when the text is exactly a fixture.
+  it("sets no scenario name before the scenario screen", () => {
     const s = reduce(initialState, { type: "LOAD_FIXTURE", fixtureId: "cache-flush-drill" });
+    expect(s.scenarioName).toBe(initialState.scenarioName);
+  });
+
+  it("puts nothing into the toggle maps", () => {
+    const s = reduce(initialState, { type: "LOAD_FIXTURE", fixtureId: "cache-flush-drill" });
+    expect(s.scenarioResources).toEqual({});
+    expect(s.scenarioAssumptions).toEqual({});
+  });
+
+  it("ADVANCE_TO_SCENARIO applies the sample scenario name", () => {
+    const s = dispatch(
+      initialState,
+      { type: "LOAD_FIXTURE", fixtureId: "cache-flush-drill" },
+      { type: "SUBMIT_IMPORT" },
+      { type: "ACCEPT_ALL_PROPOSALS" },
+      { type: "ADVANCE_TO_SCENARIO" }
+    );
     expect(s.scenarioName).toBe(CACHE_FLUSH_SCENARIO.name);
   });
 
-  it("seeds scenarioResources from sample scenario", () => {
-    const s = reduce(initialState, { type: "LOAD_FIXTURE", fixtureId: "cache-flush-drill" });
+  it("ADVANCE_TO_SCENARIO seeds scenarioResources from the sample scenario", () => {
+    const s = dispatch(
+      initialState,
+      { type: "LOAD_FIXTURE", fixtureId: "cache-flush-drill" },
+      { type: "SUBMIT_IMPORT" },
+      { type: "ACCEPT_ALL_PROPOSALS" },
+      { type: "ADVANCE_TO_SCENARIO" }
+    );
     for (const name of CACHE_FLUSH_SCENARIO.availableResources) {
       expect(s.scenarioResources[name]).toBe(true);
     }
   });
 
-  it("seeds scenarioAssumptions from sample scenario", () => {
-    const s = reduce(initialState, { type: "LOAD_FIXTURE", fixtureId: "cache-flush-drill" });
+  it("ADVANCE_TO_SCENARIO seeds scenarioAssumptions from the sample scenario", () => {
+    const s = dispatch(
+      initialState,
+      { type: "LOAD_FIXTURE", fixtureId: "cache-flush-drill" },
+      { type: "SUBMIT_IMPORT" },
+      { type: "ACCEPT_ALL_PROPOSALS" },
+      { type: "ADVANCE_TO_SCENARIO" }
+    );
     for (const name of CACHE_FLUSH_SCENARIO.confirmedAssumptions) {
       expect(s.scenarioAssumptions[name]).toBe(true);
     }

@@ -16,6 +16,13 @@
   color: var(--color-text-secondary);
 }
 
+/* A plain text note above the step list: a code fence was still open at the last line. */
+.review-stage__fence-note {
+  font-size: var(--text-sm);
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+
 /* A plain text note on a step card, such as a Required line that is not a valid declaration. */
 .review-step__note {
   font-size: var(--text-sm);
