@@ -81,8 +81,13 @@ export function runRehearsal(
 
       const blockedAt: BlockedAt = {
         stepId: step.id,
-        sourceLines: step.sourceLines,
-        missingDependencies: missing,
+        // Snapshot (US-4.6): new objects, so a later edit by the caller cannot change
+        // the trace.
+        sourceLines: {
+          startLine: step.sourceLines.startLine,
+          endLine: step.sourceLines.endLine,
+        },
+        missingDependencies: missing.map((m) => ({ name: m.name, kind: m.kind })),
       };
 
       return {

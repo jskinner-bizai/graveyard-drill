@@ -291,6 +291,28 @@ the internal step id (`step-33`).
 
 ---
 
+## T-13 Outside review, 2026-12-02: engine findings
+
+**Refs:** US-4.6, US-6.3, US-6.8
+**Goal:** fix the two engine findings from the independent review of 2468c8b..d2793eb.
+Spec text first, then code, then one regression test per finding that fails on the old
+code.
+
+- [x] F8, spec: US-4.6 added to `requirements.md`. Design: the `runRehearsal` section
+  in `design.md` has the snapshot rule.
+- [x] F8, code: `packages/engine/src/rehearsal.ts` builds `blockedAt.sourceLines` and
+  each `blockedAt.missingDependencies` item as new objects.
+- [x] F8, test: `packages/engine/tests/snapshot.test.ts` runs a blocked rehearsal,
+  mutates the caller's step range and dependency name afterwards, and asserts the trace
+  and the report are unchanged and agree. Through the public API.
+- [x] F18, spec: US-6.3 in `requirements.md` rewritten to name the blocked step the way
+  US-6.8 does, with no step id. Code already followed US-6.8.
+- [x] F18, test: `packages/engine/tests/snapshot.test.ts` asserts the blocked section
+  has an `At` row in the US-6.8 form and no `step-` id in the report.
+- [ ] Verify: `npm test` exits 0 at the root, `npm run typecheck` passes.
+
+---
+
 ## Completion checklist
 
 All tasks done when:

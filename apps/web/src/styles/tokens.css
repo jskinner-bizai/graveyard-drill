@@ -49,6 +49,7 @@
   --color-simulated-tint: #1f2a2a;
   --color-unresolved-tint: #1d1b21;
   --color-unresolved-highlight: #261b1d;
+  --color-primary-hover: #38627f;
 
   /* Type scale */
   --font-heading: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;

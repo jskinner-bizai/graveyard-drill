@@ -230,6 +230,12 @@ the order given, built before the loop so a blocked trace lists the steps it did
 reach too. It adds no decision to the rehearsal. It only lets a reader of the trace name
 a step by its position and its lines.
 
+Snapshot rule (US-4.6): the returned trace holds no reference to the caller's objects.
+`blockedAt.sourceLines` is a new `{ startLine, endLine }`, each item of
+`blockedAt.missingDependencies` is a new `{ name, kind }`, and the ranges in `steps`
+are new objects. A caller that edits its `Step` objects after the run cannot change the
+trace or a report built from it later.
+
 Key properties enforced by the algorithm:
 - Strictly sequential: later steps are never visited if an earlier one blocks.
 - No side effects: the function is closed over its arguments only.

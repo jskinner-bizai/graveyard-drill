@@ -852,6 +852,64 @@ last beat of the walk.
 
 ---
 
+## T-W23 Outside review, 2026-12-02: sixteen web findings
+
+**Refs:** US-W1.3, US-W1.8, US-W1.9, US-W2.2a, US-W2.4, US-W2.5, US-W2.11, US-W2.12,
+US-W3.7, US-W4.7, US-W5.1, US-W6.3, US-W6.5, US-W7.2, US-W7.6, US-W9.1, US-W9.2,
+US-W9.5, US-W9.9
+**Goal:** fix the web findings F1 to F7 and F9 to F17 of the independent review of
+2468c8b..d2793eb (F8 and F18 are engine findings, see T-13 in the rehearsal-engine
+spec). Spec text first (`requirements.md`, `design.md`), then code, then one regression
+test per finding that fails on the old code. F1 and F2 get a reducer level test and a
+rendered test.
+
+- [x] F1 code: `RENAME_DEPENDENCY` matches on name and kind (`oldName` plus
+  `newDep.kind`), keeps the kind, and merges into an existing entry; `ADD_DEPENDENCY`
+  skips an exact duplicate. `reducer.ts`, `types.ts` (comment). Tests: reducer level in
+  `reviewFindings.test.ts`, rendered in `reviewFindings.test.tsx` (one checkbox per
+  kind, the assumption stays unconfirmed and the run blocks).
+- [x] F2 code: `reducer.ts` drops a scenario toggle when no step requires that name and
+  kind any more (`pruneToggles` after remove and rename), `SUBMIT_IMPORT` merges against
+  the same rule. Tests: reducer level and rendered (A, B, back to A, the box is unticked
+  and the run blocks) in the same two files.
+- [x] F3 code: `ReviewStage.tsx` says what counts as a step and offers "Edit runbook"
+  when the parser found none, and disables Accept all; `selectors.ts` moves the lantern
+  to `review-back`. Tests: both `reviewFindings` files.
+- [x] F4 code: `ReviewedStep.discarded`, `selectOpenProposals`; `ACCEPT_ALL_PROPOSALS`,
+  `SUBMIT_IMPORT` seeding and `ReviewStage.tsx` use it. Tests: both files.
+- [x] F5 code: `selectRevisionBar` and `selectTextChanged` in `selectors.ts`, used by
+  `App.tsx`. Tests: both files (open run 1 after a later revision; import screen with
+  changed text).
+- [x] F6 code: `src/fences.ts` and `dependencyExtractor.ts` skip fenced blocks. Tests:
+  `reviewFindings.test.ts` (extractor and Accept all proposed).
+- [x] F7 code: `ReviewStage.tsx` and `RehearsalStage.tsx` render the stored text with
+  `LineGutter`. Tests: `reviewFindings.test.tsx`.
+- [x] F9 code: the live region in `App.tsx` holds one keyed node per announcement.
+  Test: `reviewFindings.test.tsx` (two outcomes that read the same give two nodes).
+- [x] F10 code: the `App.tsx` focus key includes `viewingRun`. Test:
+  `reviewFindings.test.tsx` (focus is on the new result heading after a history switch
+  that swaps the result component).
+- [x] F11 code: `--color-primary-hover` in `tokens.css` and `tokens.ts`, `global.css`
+  uses it, three new rows in `PALETTE_PAIRS`. Test: `reviewFindingsStyle.test.ts` (the
+  primary hover rule, the primary rule, the skip link and every hover or focus
+  background in `global.css` resolve to rows) and `contrast.test.ts` (runs the new rows).
+- [x] F12 code: `ReviewStage.css` and `ScenarioStage.css` let a name wrap and shrink.
+  Test: `reviewFindingsStyle.test.ts` reads the rules. Not measured in a browser.
+- [x] F13 code: `ReviewedStep.confirmedLines`, `selectConfirmedLine`, `STEP_ID_TAG` on
+  the step card and the dead step panel. Tests: both `reviewFindings` files.
+- [x] F14 code: `reportFileName` includes the run number. Test:
+  `reviewFindings.test.ts`.
+- [x] F15 code: `ReportPanel.tsx` catches a rejected or missing clipboard. Test:
+  `reviewFindings.test.tsx`.
+- [x] F16 code: `selectRunbookTitle` skips fenced blocks. Test:
+  `reviewFindings.test.ts`.
+- [x] F17 code: `RunHistory.tsx` tags by run number and uses `aria-current` for the
+  viewed run. Test: `reviewFindings.test.tsx`.
+- [x] Add an entry to `docs/kiro-log.md` for this session.
+- [ ] Verify: `npm run typecheck`, `npm test` and `npm run build` pass at the root.
+
+---
+
 ## Completion checklist
 
 All tasks done when:

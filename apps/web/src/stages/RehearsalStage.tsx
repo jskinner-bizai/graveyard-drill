@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import "./RehearsalStage.css";
 import "../styles/walk.css";
 import { LanternBadge } from "../components/LanternBadge.js";
+import { LineGutter } from "../components/LineGutter.js";
 import { Legend } from "../components/Legend.js";
 import { StepMarker } from "../components/StepMarker.js";
 import { ThreadLine } from "../components/ThreadLine.js";
@@ -26,6 +27,7 @@ import {
   ANNOUNCE_COMPLETED,
   VIEWING_RUN_NOTICE,
   VIEWING_BACK_TO_LATEST,
+  SOURCE_DOCUMENT_HEADING,
 } from "../copy.js";
 import { selectLanternTarget, selectViewedEntry } from "../session/selectors.js";
 import type { Action, SessionState } from "../session/types.js";
@@ -147,6 +149,13 @@ export function RehearsalStage({
         >
           {VIEWING_BACK_TO_LATEST}
         </button>
+      )}
+
+      {isViewingOlder && (
+        <section className="rehearsal-stage__source">
+          <h3 className="rehearsal-stage__source-heading">{SOURCE_DOCUMENT_HEADING}</h3>
+          <LineGutter rawText={entry.rawText} highlight={null} />
+        </section>
       )}
 
       <div

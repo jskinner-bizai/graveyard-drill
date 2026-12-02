@@ -1243,6 +1243,14 @@ dry: a tired, kind on-call engineer, not a product page.
 | VIEWING_RUN_NOTICE | "Viewing run {n}, an earlier run. The runbook text shown here is the snapshot from that run." |
 | VIEWING_BACK_TO_LATEST | "Back to latest run" |
 
+Added on 2026-12-02 (T-W23): `REVIEW_NO_STEPS` ("No steps found. A step is a heading of
+level two or three (## or ###), or a list item at the left edge that starts with -, *,
++ or a number and a point. Lines inside code fences do not count."), `REVIEW_BTN_BACK`
+("Edit runbook"), `SOURCE_DOCUMENT_HEADING` ("Runbook text"), `STEP_ID_TAG` ("id
+{stepId}"), `REPORT_STATUS_COPY_FAILED` ("Could not copy. The report can still be
+downloaded."), `ANNOUNCE_COPY_FAILED` ("Could not copy the report. It can still be
+downloaded.").
+
 The wording of the exported report (title, field names, headings, the three disclaimer
 sentences) is not in this table. It lives in `packages/engine/src/report.ts` only.
 
@@ -1399,17 +1407,87 @@ of elements with `data-lantern="true"` is exactly 1 in each rendered tree.)
 - Focus is managed programmatically on stage transitions: when the stage changes, or
   when a new run is added on the same stage (Replay), `App` moves focus to the stage
   heading (`.stage-heading`, given `tabindex="-1"`). The first render is left alone so
-  the skip link stays the first tab stop. Selecting a run in the history list does not
-  move focus.
+  the skip link stays the first tab stop. Selecting a run in the history list moves
+  focus to the heading of the result screen that is then shown (the focus key includes
+  `viewingRun`), because the result component can be swapped (dead step to completed)
+  and unmount the button that was clicked.
 - There are no modal dialogs. Rename and add-dependency are inline forms inside the
   step card. No focus-trap logic is needed.
 - The live region for rehearsal outcome is a `<div role="status" aria-live="polite"
   aria-atomic="true">` placed early in the DOM and updated via React state, not
-  innerHTML injection.
+  innerHTML injection. Its content is one child node keyed by an announcement counter,
+  so an identical sentence (a Replay with the same outcome) still replaces the node and
+  is announced again.
 - All custom interactive elements that are not native `<button>` or `<input>` elements
   carry appropriate `role`, `aria-label`, `aria-expanded`, and `aria-pressed` attributes.
 - Colour contrast of focus rings: `outline: 2px solid var(--color-lantern)` on a dark
   background gives 12.18:1 for the focus indicator; meets WCAG 2.1 SC 1.4.11.
+
+---
+
+## Outside review corrections (2026-12-02, T-W23)
+
+**Dependency identity.** A dependency is identified by name and kind together
+everywhere: `ACCEPT_DEPENDENCY`, `REMOVE_DEPENDENCY`, `RENAME_DEPENDENCY`, the scenario
+toggles. `RENAME_DEPENDENCY` carries `oldName` and `newDep`; the old dependency is the
+one with `oldName` and `newDep.kind`, so a rename keeps the kind and cannot touch the
+other kind. If the step already holds `newDep`, the renamed entry merges into it.
+
+**Proposal dispositions.** `ReviewedStep` gains `discarded` (proposals the user removed
+or renamed away, kept for the revision) and `confirmedLines` (a map from `kind:name` to
+the source line a confirmed dependency came from). An open proposal is one that is
+neither confirmed nor discarded (`selectOpenProposals`). `ACCEPT_ALL_PROPOSALS` accepts
+open proposals only. `REMOVE_DEPENDENCY` and `RENAME_DEPENDENCY` add the old
+dependency to `discarded` when it matches a proposal. Both fields are optional in the
+type so a hand-built `ReviewedStep` still types; the reducer reads them with a default.
+`selectConfirmedLine(step, dep)` returns the line or null, and the confirmed row shows
+it with `REVIEW_SOURCE_LINE`.
+
+**Scenario toggles.** After `REMOVE_DEPENDENCY` and `RENAME_DEPENDENCY` the reducer
+drops every toggle whose name and kind is no longer confirmed by any step or proposed
+and open on any step. `SUBMIT_IMPORT` merges against open proposals and confirmed
+dependencies. A name that comes back starts unchecked.
+
+**Fences.** `src/fences.ts` exports `fencedLineFlags(lines)`, one boolean per line,
+true for the opening line, the lines inside and the closing line of a fence. It uses
+the parser rule. The extractor skips flagged lines and `selectRunbookTitle` skips
+flagged lines.
+
+**Revision bar.** `selectRevisionBar(state)` returns the id for the bar or null: on a
+result stage the viewed entry's `revisionId`; on the import stage null while the text
+in the box does not hash to the parsed revision (`selectTextChanged`); otherwise the
+parsed revision.
+
+**Source text.** `LineGutter` with no highlight renders the whole text with line
+numbers. The review screen renders it for `state.rawText` under `SOURCE_DOCUMENT_HEADING`.
+The completed result screen renders it for `entry.rawText` while an earlier run is
+viewed.
+
+**Zero steps.** When `reviewedSteps` is empty the review screen shows `REVIEW_NO_STEPS`
+and a `REVIEW_BTN_BACK` button (id `review-back`) that dispatches `RETURN_TO_IMPORT`.
+`selectLanternTarget` returns `review-back` for the review stage with no steps. The
+lantern table row: review, no steps, `button#review-back`.
+
+**Step id.** Decision: the step id is shown. The step card header is followed by a
+`STEP_ID_TAG` span, and the dead step panel shows the same tag under the step title.
+The report does not contain it.
+
+**Report file name.** `graveyard-drill-run-{runNumber}-{scenario}-{revisionId}.txt`.
+
+**Copy failure.** `ReportPanel` wraps the clipboard call in try and catch, and a
+rejected promise takes the same path. The status and the announcement say
+`REPORT_STATUS_COPY_FAILED`.
+
+**History tags.** `HISTORY_CURRENT` goes to the highest run number, `HISTORY_OLDER` to
+the rest. `aria-current="true"` marks the viewed run only.
+
+**Contrast.** New token `--color-primary-hover` (`#38627f`) replaces `--color-thread`
+as the primary button hover background. Text `#d6dce6` on `#38627f` is about 4.7 to 1.
+New rows in `PALETTE_PAIRS`: text-primary on primary-hover, text-primary on
+border-strong (the primary button at rest), and bg on lantern (the skip link on focus).
+
+**Long names.** `.review-step__dep-name` and `.scenario-stage__checkbox-row` get
+`min-width: 0` and `overflow-wrap: anywhere`; the checkbox row text is a wrapping span.
 
 ---
 

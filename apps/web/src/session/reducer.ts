@@ -11,7 +11,7 @@ import {
   DB_FAILOVER_SCENARIO,
 } from "../fixtures.js";
 import type { Action, HistoryEntry, ReviewedStep, SessionState } from "./types.js";
-import { selectCurrentScenario, selectCurrentSteps, selectRunbookTitle } from "./selectors.js";
+import { selectCurrentScenario, selectCurrentSteps, selectOpenProposals, selectRunbookTitle } from "./selectors.js";
 
 export const initialState: SessionState = {
   stage: "import",
@@ -40,6 +40,53 @@ function buildReviewedStep(parsed: ParsedStep): ReviewedStep {
     proposals: extractDependencies(parsed),
     confirmed: [],
     reviewed: false,
+    discarded: [],
+    confirmedLines: {},
+  };
+}
+
+// A dependency is identified by kind and name together. The key is used for the
+// confirmedLines map. Same format as dependencyKey in selectors.ts.
+function depKey(dep: Dependency): string {
+  return `${dep.kind}:${dep.name}`;
+}
+
+function sameDep(a: Dependency, b: Dependency): boolean {
+  return a.name === b.name && a.kind === b.kind;
+}
+
+// Add a dependency to a list unless the same name and kind is already there.
+function addDep(list: Dependency[], dep: Dependency): Dependency[] {
+  return list.some((d) => sameDep(d, dep)) ? list : [...list, dep];
+}
+
+// Keep only the toggles whose name is still required by some step in this revision.
+// A name that comes back later starts unchecked (US-W3.7).
+function pruneToggleMap(
+  existing: Record<string, boolean>,
+  requiredNames: string[]
+): Record<string, boolean> {
+  const required = new Set(requiredNames);
+  const result: Record<string, boolean> = {};
+  for (const [name, value] of Object.entries(existing)) {
+    if (required.has(name)) {
+      result[name] = value;
+    }
+  }
+  return result;
+}
+
+function pruneToggles(state: SessionState): SessionState {
+  return {
+    ...state,
+    scenarioResources: pruneToggleMap(
+      state.scenarioResources,
+      collectNamesFromProposalsAndConfirmed(state.reviewedSteps, "resource")
+    ),
+    scenarioAssumptions: pruneToggleMap(
+      state.scenarioAssumptions,
+      collectNamesFromProposalsAndConfirmed(state.reviewedSteps, "assumption")
+    ),
   };
 }
 
@@ -156,11 +203,15 @@ export function reduce(state: SessionState, action: Action): SessionState {
       const reviewedSteps = state.reviewedSteps.map((rs) => {
         if (rs.parsed.id !== action.stepId) return rs;
         // Check if already in confirmed
-        const alreadyConfirmed = rs.confirmed.some(
-          (d) => d.name === action.dep.name && d.kind === action.dep.kind
-        );
+        const alreadyConfirmed = rs.confirmed.some((d) => sameDep(d, action.dep));
         if (alreadyConfirmed) return rs;
-        return { ...rs, confirmed: [...rs.confirmed, action.dep] };
+        // The proposal the dependency came from gives the source line (US-W2.5).
+        const from = rs.proposals.find((p) => sameDep(p, action.dep));
+        const confirmedLines = { ...(rs.confirmedLines ?? {}) };
+        if (from !== undefined) {
+          confirmedLines[depKey(action.dep)] = from.sourceLine;
+        }
+        return { ...rs, confirmed: [...rs.confirmed, action.dep], confirmedLines };
       });
       return { ...state, reviewedSteps };
     }
@@ -168,33 +219,58 @@ export function reduce(state: SessionState, action: Action): SessionState {
     case "REMOVE_DEPENDENCY": {
       const reviewedSteps = state.reviewedSteps.map((rs) => {
         if (rs.parsed.id !== action.stepId) return rs;
+        if (!rs.confirmed.some((d) => sameDep(d, action.dep))) return rs;
+        const confirmedLines = { ...(rs.confirmedLines ?? {}) };
+        delete confirmedLines[depKey(action.dep)];
+        // A removed proposal stays discarded, so Accept all proposed does not bring it back.
+        const wasProposed = rs.proposals.some((p) => sameDep(p, action.dep));
+        const discarded = wasProposed ? addDep(rs.discarded ?? [], action.dep) : (rs.discarded ?? []);
         return {
           ...rs,
-          confirmed: rs.confirmed.filter(
-            (d) => !(d.name === action.dep.name && d.kind === action.dep.kind)
-          ),
+          confirmed: rs.confirmed.filter((d) => !sameDep(d, action.dep)),
+          discarded,
+          confirmedLines,
         };
       });
-      return { ...state, reviewedSteps };
+      return pruneToggles({ ...state, reviewedSteps });
     }
 
     case "RENAME_DEPENDENCY": {
+      // The old dependency has the kind of the new one: a rename keeps the kind.
+      const oldDep: Dependency = { name: action.oldName, kind: action.newDep.kind };
+      const newDep: Dependency = { name: action.newDep.name, kind: action.newDep.kind };
+      if (sameDep(oldDep, newDep)) return state;
       const reviewedSteps = state.reviewedSteps.map((rs) => {
         if (rs.parsed.id !== action.stepId) return rs;
-        return {
-          ...rs,
-          confirmed: rs.confirmed.map((d) =>
-            d.name === action.oldName ? action.newDep : d
-          ),
-        };
+        if (!rs.confirmed.some((d) => sameDep(d, oldDep))) return rs;
+
+        // Replace the old entry, then drop a second copy if the new one already existed.
+        const replaced = rs.confirmed.map((d) => (sameDep(d, oldDep) ? newDep : d));
+        const confirmed: Dependency[] = [];
+        for (const d of replaced) {
+          if (!confirmed.some((c) => sameDep(c, d))) confirmed.push(d);
+        }
+
+        // The source line moves with the dependency.
+        const confirmedLines = { ...(rs.confirmedLines ?? {}) };
+        const line = confirmedLines[depKey(oldDep)];
+        delete confirmedLines[depKey(oldDep)];
+        if (line !== undefined && confirmedLines[depKey(newDep)] === undefined) {
+          confirmedLines[depKey(newDep)] = line;
+        }
+
+        // A proposal that is renamed away is discarded, not open again.
+        const wasProposed = rs.proposals.some((p) => sameDep(p, oldDep));
+        const discarded = wasProposed ? addDep(rs.discarded ?? [], oldDep) : (rs.discarded ?? []);
+        return { ...rs, confirmed, discarded, confirmedLines };
       });
-      return { ...state, reviewedSteps };
+      return pruneToggles({ ...state, reviewedSteps });
     }
 
     case "ADD_DEPENDENCY": {
       const reviewedSteps = state.reviewedSteps.map((rs) => {
         if (rs.parsed.id !== action.stepId) return rs;
-        return { ...rs, confirmed: [...rs.confirmed, action.dep] };
+        return { ...rs, confirmed: addDep(rs.confirmed, action.dep) };
       });
       return { ...state, reviewedSteps };
     }
@@ -209,19 +285,15 @@ export function reduce(state: SessionState, action: Action): SessionState {
 
     case "ACCEPT_ALL_PROPOSALS": {
       const reviewedSteps = state.reviewedSteps.map((rs): ReviewedStep => {
-        const newDeps: Dependency[] = rs.proposals.map((p) => ({
-          name: p.name,
-          kind: p.kind,
-        }));
-        // Merge: keep existing confirmed, add proposals not already in confirmed
+        // Only open proposals are accepted. A proposal the user discarded stays out.
         const merged = [...rs.confirmed];
-        for (const nd of newDeps) {
-          const exists = merged.some((d) => d.name === nd.name && d.kind === nd.kind);
-          if (!exists) {
-            merged.push(nd);
-          }
+        const confirmedLines = { ...(rs.confirmedLines ?? {}) };
+        for (const p of selectOpenProposals(rs)) {
+          if (merged.some((d) => sameDep(d, p))) continue;
+          merged.push({ name: p.name, kind: p.kind });
+          confirmedLines[depKey(p)] = p.sourceLine;
         }
-        return { ...rs, confirmed: merged, reviewed: true };
+        return { ...rs, confirmed: merged, confirmedLines, reviewed: true };
       });
       return { ...state, reviewedSteps, stage: "review" };
     }
@@ -338,7 +410,7 @@ function collectNamesFromProposalsAndConfirmed(
 ): string[] {
   const seen = new Set<string>();
   for (const rs of reviewedSteps) {
-    for (const p of rs.proposals) {
+    for (const p of selectOpenProposals(rs)) {
       if (p.kind === kind) {
         seen.add(p.name);
       }

@@ -1084,3 +1084,88 @@ Tests:
 **Not verified:** the hook has not fired yet. It did not exist when this session started, so none of the writes in this session went through it. The script was not run and not syntax checked, and its exit code 2 and stderr output have not been seen by Kiro. I did not scan the existing tree, so I do not know whether it already holds a hit. If the first run reports hits in files this session did not touch, those are real and are to be fixed in those files. No check passes or fails on the strength of this entry. The first line in `graveyard-drill-hook.log` in the temp directory after the next write is the evidence that the hook fires.
 
 **Checks and hook evidence (by hand, 2026-12-02, 10:57 AM):** node scripts/house-rules.mjs: 115 files checked, no hits. npm run typecheck clean. The Stop hook fired at the end of both sessions on 2026-12-02 (10:04 AM and 10:52 AM): docs/hook-runs.jsonl has one line for each, both pass, 73 engine tests and 455 web tests. The house rules hook fired three times inside the second session, after writes made once the hook file existed (PostToolUse, tool str_replace, 115 files, 0 hits), recorded in graveyard-drill-hook.log in the temp directory. The build was not run for these two sessions because no application code changed.
+
+---
+
+## 2026-12-02 (third session)
+
+**Surface:** Kiro CLI chat, model Auto. No shell access in this session; every change is a static file edit. One shell call was attempted by mistake near the start (a no-op echo) and was refused, so nothing came from it. Nothing below was run.
+
+**Prompt summary:** User gave the state of commit d9101ea and an independent review of 2468c8b..d2793eb with the verdict FAIL and 18 findings, each reproduced in Chromium on the production build or through the public engine API. The ask: fix all 18, spec first (acceptance criterion and design text, tasks T-W23 and T-13), then code, then one regression test per finding that fails on the old code, with F1 and F2 tested at reducer level and rendered.
+
+**Why 528 green tests missed all 18:** the suite checked each unit against the story its author had in mind and never crossed the seams. The kinds of test that were missing:
+- Reducer tests with two dependencies that share a name but not a kind, and with a rename and then a rename back (F1, F2, F4).
+- Sequence tests that edit state after a run and look again at an older run or at the same input (F2, F4, F5, F8).
+- Tests that mutate the input after the call and check the output did not move (F8).
+- Rendered tests that read what the screen shows for an older run, a zero step import, a fenced block, or a rejected clipboard (F3, F5, F6, F7, F15, F16).
+- Tests that assert a changed live region or a moved focus after the same action twice, or after a component swap (F9, F10).
+- Tests that compute contrast from the CSS rules that are actually used, hover and focus included, and not from a hand written table (F11).
+- Tests at a narrow width, or of the rules that decide it (F12).
+- A check that the spec does not contradict itself, and that what the spec promises is on screen (F13, F18).
+- Tests of derived text such as the file name and the history tag across more than one run (F14, F17).
+
+**Findings, what was wrong and what changed**
+
+- F1: a rename matched on name only, so the resource and the assumption called `gate` were both replaced. `RENAME_DEPENDENCY` now finds the old dependency by `oldName` and the kind of `newDep`, keeps the kind, and merges into an entry that already exists. `ADD_DEPENDENCY` skips an exact duplicate.
+- F2: toggles for names no step needed any more stayed in the scenario maps, so a name that came back was already ticked. The reducer drops a toggle when no step requires that name and kind (after remove and rename), and `SUBMIT_IMPORT` seeds from the same rule.
+- F3: a document with no steps left the review screen with no way back. It now says what counts as a step, has an Edit runbook button, disables Accept all proposed, and the lantern rests on the button.
+- F4: removing or renaming an accepted proposal made the original open again. `ReviewedStep.discarded` keeps that disposition for the revision, `selectOpenProposals` is the one rule, and Accept all proposed accepts open proposals only.
+- F5: the revision bar always showed the latest parse. `selectRevisionBar` returns the viewed run's revision on a result screen and nothing on the import screen while the text differs from the parsed revision.
+- F6: the extractor read `Required:` lines inside fenced code. `src/fences.ts` flags fenced lines with the parser's rule, and the extractor skips them.
+- F7: the review screen and an earlier completed run did not show the document. Both now render the stored text with `LineGutter`, numbered.
+- F8: `blockedAt` kept the caller's range and dependency objects. `rehearsal.ts` now copies both. The engine test mutates the input after the run.
+- F9: the same announcement string did not change the live region. The region now holds one keyed node per announcement.
+- F10: focus fell to the body when a history switch swapped the result component. The focus key in `App.tsx` includes `viewingRun`, so the new result heading takes focus.
+- F11: primary button text on hover was 4.14 to 1. New token `--color-primary-hover` (`#38627f`, about 4.7 to 1 by hand), and three new rows in `PALETTE_PAIRS` (primary at rest, primary on hover, skip link on focus). A test reads `global.css` and checks that each hover or focus background is in the table.
+- F12: a 60 character name pushed review and scenario past 360px. The name and its row can now shrink and break (`min-width: 0`, `overflow-wrap: anywhere`) in `ReviewStage.css` and `ScenarioStage.css`.
+- F13: accepting a proposal dropped its line, and the step id was not on screen. `ReviewedStep.confirmedLines` keeps the line through accept, accept all and rename. Decision: the step id is shown (`id step-33`) on the step card and the dead step panel, and never in the report. Spec and code agree on that now.
+- F14: a blocked and a completed run of the same scenario and revision shared a file name. The name now has `run-N` in it.
+- F15: a rejected or missing clipboard failed silently. `ReportPanel.tsx` catches both and says on screen and in the live region that the report can still be downloaded.
+- F16: a hash line inside a fence could become the title. `selectRunbookTitle` skips fenced lines.
+- F17: while an earlier run was viewed every history row had the earlier tag. The tag now follows the run number (highest is current) and `aria-current` marks the viewed run.
+- F18: engine US-6.3 asked for the blocked step id and US-6.8 forbade it. US-6.3 now names the step as US-6.8 does. Code did not change for this one.
+
+**Spec, in the order it was written:** `requirements.md` of web-rehearsal first (US-W1.3, W1.8, new W1.9, new W2.2a, W2.4, W2.5, new W2.11 and W2.12, W3.7, W4.7, W6.3, W6.5, W7.2, new W7.6, W9.1, W9.2, W9.5, W9.9), then `tasks.md` (T-W23, written unticked before the code), then `design.md` (new section Outside review corrections, copy table, focus and live region notes). Engine: `requirements.md` (new US-4.6, US-6.3 rewritten), `tasks.md` (T-13), `design.md` (snapshot rule). The design text was written after part of the code was planned, not before all of it.
+
+**Files changed**
+
+Spec and docs:
+- `.kiro/specs/web-rehearsal/requirements.md`, `design.md`, `tasks.md`: as above. T-W23 sub-steps are ticked for the files written; its Verify sub-step is unticked.
+- `.kiro/specs/rehearsal-engine/requirements.md`, `design.md`, `tasks.md`: as above. T-13 Verify unticked.
+- `docs/kiro-log.md`: this entry.
+
+Engine:
+- `packages/engine/src/rehearsal.ts`: snapshot of `blockedAt`.
+- `packages/engine/tests/snapshot.test.ts`: new. F8 (three tests through the public API) and F18.
+
+Web source, `apps/web/src`:
+- `fences.ts`: new.
+- `session/types.ts`, `session/reducer.ts`, `session/selectors.ts`: F1, F2, F3, F4, F5, F13, F16.
+- `extractor/dependencyExtractor.ts`: F6.
+- `stages/ReviewStage.tsx`, `stages/ReviewStage.css`: F1, F3, F4, F7, F12, F13.
+- `stages/RehearsalStage.tsx`: F7. `stages/DeadStepStage.tsx`: F13.
+- `stages/ScenarioStage.css`: F12.
+- `App.tsx`: F5, F9, F10.
+- `components/RunHistory.tsx`: F17. `components/ReportPanel.tsx`: F15.
+- `report.ts`: F14.
+- `copy.ts`: new strings for F3, F7, F13, F15.
+- `styles/tokens.css`, `styles/tokens.ts`, `styles/global.css`: F11.
+
+Web tests, `apps/web/tests`:
+- `reviewFindings.test.ts`: new. Reducer and selector level tests for F1, F2, F3, F4, F5, F6, F13, F14, F16.
+- `reviewFindings.test.tsx`: new. Rendered tests for F1, F2, F3, F4, F5, F7, F9, F10, F13, F15, F17.
+- `reviewFindingsStyle.test.ts`: new. F11 and F12, read from the CSS.
+
+**Could not fix, or not done**
+- Nothing was run. No claim here that the typecheck, the tests or the build pass. The Stop hook is the first check of this work. I checked that each new test fails on the old code by reading the old code, not by running it.
+- F12 is fixed in the CSS and tested by reading the rules. I did not measure 360px in a browser, so the 503px and 528px figures from the review are not re-measured.
+- F11: the ratio of `#d6dce6` on `#38627f` is worked out by hand at about 4.7 to 1. `contrast.test.ts` runs the new rows and will say if the hand figure is wrong. Other CSS files were not searched for hover or focus rules that set a background, so the new table test covers `global.css` only.
+- F9: the fix is a replaced node in the live region. Whether a given screen reader speaks a repeated sentence on a replaced node is not tested here, and jsdom cannot test it.
+- Existing tests I did not open may pin the old behaviour: a lantern test on the review stage with no steps, a test that expects the file name without `run-N`, a test that expects the old history tag while an earlier run is open, and any test that reads `ReviewedStep` whole. The typecheck and the test run will show them.
+- `ReviewedStep.discarded` and `confirmedLines` are optional in the type so that hand built steps in tests still compile. Making them required is a later cleanup.
+- No CSS was written for the two new elements on the result screens (`rehearsal-stage__source`, `dead-step-stage__step-id`). They use the page defaults.
+- Not changed: `requirements.md` US-W5.8 still says later steps are labelled "Not reached" in the trace.
+
+**Not verified:** no check was run. `npm run typecheck`, `npm test` and `npm run build` are to be run, and the Stop hook is expected to run the first two at the end of this session. The built app is to be looked at again at 360px for F12 and for the F3 and F7 screens.
+
+**Checks run after this session (by hand, 2026-12-02, 11:11 AM):** the session ran from 10:54 AM to 11:06 AM. The Stop hook ran the typecheck and the tests when the session first stopped, found 2 failing web tests and handed them back (docs/hook-runs.jsonl, decision block); the fix for the duplicate title match was made in the same session. Checks afterwards: npm install ok, typecheck clean, 77 engine tests passing, 503 web tests passing, build clean.

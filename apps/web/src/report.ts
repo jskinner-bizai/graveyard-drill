@@ -15,9 +15,10 @@ export function buildReportText(entry: HistoryEntry): string {
 
 /**
  * Derive a safe filename for the report download.
- * Keeps only letters, digits, dots, and hyphens.
+ * Keeps only letters, digits, dots, and hyphens. The run number is in the name, so a
+ * blocked run and a completed run of the same scenario and revision never share a file.
  */
 export function reportFileName(entry: HistoryEntry): string {
-  const raw = `graveyard-drill-${entry.meta.scenarioName}-${entry.revisionId}.txt`;
+  const raw = `graveyard-drill-run-${String(entry.runNumber)}-${entry.meta.scenarioName}-${entry.revisionId}.txt`;
   return raw.replace(/[^a-zA-Z0-9.\-]/g, "-");
 }

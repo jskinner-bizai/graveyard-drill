@@ -36,6 +36,8 @@ const UNRESOLVED_HIGHLIGHT = "#261b1d"; // unresolved at 15% over bg, behind sou
 const SKY_TOP = "#070b14"; // top of the page sky gradient
 const SKY_HORIZON = "#10161f"; // lowest sky colour, near the header ground line
 const FOG_PEAK = "#272f3a"; // fog mist at 14% over sky-horizon, the brightest fog point
+const BORDER_STRONG = "#3d4f61"; // the primary button at rest
+const PRIMARY_HOVER = "#38627f"; // the primary button on hover. #3d6b8c gave 4.14, under AA.
 // The ground colour (--color-ground) has no text on it, so it has no contrast row.
 
 /**
@@ -60,6 +62,7 @@ export const DERIVED_TOKENS: Record<string, string> = {
   "--color-simulated-tint": SIMULATED_TINT,
   "--color-unresolved-tint": UNRESOLVED_TINT,
   "--color-unresolved-highlight": UNRESOLVED_HIGHLIGHT,
+  "--color-primary-hover": PRIMARY_HOVER,
 };
 
 /**
@@ -135,4 +138,10 @@ export const PALETTE_PAIRS: PalettePair[] = [
   { fg: TEXT_PRIMARY, bg: SKY_HORIZON,   label: "text-primary on sky-horizon",   minRatio: 13.0 },
   { fg: TEXT_SECONDARY, bg: SKY_HORIZON, label: "text-secondary on sky-horizon", minRatio: 6.0 },
   { fg: TEXT_DIM, bg: SKY_HORIZON,       label: "text-dim on sky-horizon",       minRatio: 4.4 },
+
+  // Hover and focus states that carry text. The primary button at rest and on hover,
+  // and the skip link on focus (dark text on the lantern colour).
+  { fg: TEXT_PRIMARY, bg: BORDER_STRONG, label: "text-primary on border-strong (primary button)", minRatio: 5.5 },
+  { fg: TEXT_PRIMARY, bg: PRIMARY_HOVER, label: "text-primary on primary-hover (primary button hover)", minRatio: 4.5 },
+  { fg: BG, bg: LANTERN,                 label: "bg on lantern (skip link on focus)", minRatio: 12.0 },
 ];

@@ -28,6 +28,7 @@ import {
   ANNOUNCE_BLOCKED,
   VIEWING_RUN_NOTICE,
   VIEWING_BACK_TO_LATEST,
+  STEP_ID_TAG,
 } from "../copy.js";
 import { selectLanternTarget, selectViewedEntry } from "../session/selectors.js";
 import type { Action, SessionState } from "../session/types.js";
@@ -180,6 +181,7 @@ export function DeadStepStage({
             style={walkStepStyle(plan.tailStep)}
           >
             <h3 className="dead-step-stage__step-title">{stepTitle}</h3>
+            <p className="dead-step-stage__step-id">{STEP_ID_TAG(blockedStepId)}</p>
             <p className="dead-step-stage__step-info">
               {DEAD_STEP_DETAIL(
                 stepNumber,

@@ -41,6 +41,19 @@ export const REVIEW_BTN_ACCEPT_ALL = "Accept all proposed";
 export const REVIEW_BTN_NEXT = "Start scenario";
 export const REVIEW_UNREVIEWED = "Not yet reviewed.";
 
+// Shown when the parser found no step. Says what counts as one, in the parser's terms.
+export const REVIEW_NO_STEPS =
+  "No steps found. A step is a heading of level two or three (## or ###), or a list item at the left edge that starts with -, *, + or a number and a point. Lines inside code fences do not count.";
+export const REVIEW_BTN_BACK = "Edit runbook";
+
+// Heading above the full numbered runbook text on the review screen and on an earlier run.
+export const SOURCE_DOCUMENT_HEADING = "Runbook text";
+
+// The stable step id, as in "id step-33".
+export function STEP_ID_TAG(stepId: string): string {
+  return `id ${stepId}`;
+}
+
 export function REVIEW_WAITING_COUNT(n: number): string {
   return `${String(n)} step${n === 1 ? "" : "s"} still waiting.`;
 }
@@ -96,6 +109,7 @@ export const REPORT_BTN_EXPORT = "Export report";
 export const REPORT_BTN_COPY = "Copy report";
 export const REPORT_STATUS_COPIED = "Copied.";
 export const REPORT_STATUS_DOWNLOADED = "Downloaded.";
+export const REPORT_STATUS_COPY_FAILED = "Could not copy. The report can still be downloaded.";
 
 export const LANTERN_ARIA = "Next action";
 export const GHOST_ARIA_PREFIX = "Missing dependency:";
@@ -118,6 +132,7 @@ export function ANNOUNCE_COMPLETED(n: number): string {
 
 export const ANNOUNCE_COPIED = "Report copied to clipboard.";
 export const ANNOUNCE_DOWNLOADED = "Report file downloaded.";
+export const ANNOUNCE_COPY_FAILED = "Could not copy the report. It can still be downloaded.";
 
 export const NOT_REACHED = "Not reached";
 export const BLOCKED_HERE = "Blocked here.";

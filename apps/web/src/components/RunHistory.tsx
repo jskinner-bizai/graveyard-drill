@@ -25,11 +25,11 @@ export function RunHistory({ state, dispatch }: RunHistoryProps): JSX.Element | 
       <h3 className="run-history__heading">{HISTORY_HEADING}</h3>
       <ul className="run-history__list">
         {history.map((he) => {
-          // Viewing latest when viewingRun is null and this is the latest entry.
-          const isCurrentLatest =
-            state.viewingRun === null && he.runNumber === latestRunNumber;
-          const isViewingOlder = state.viewingRun === he.runNumber;
-          const isViewing = isCurrentLatest || isViewingOlder;
+          // Which run is shown (aria-current) and which run is the newest (the tag) are
+          // two facts. The tag is chronology: only the highest run number is current.
+          const isLatest = he.runNumber === latestRunNumber;
+          const isViewing =
+            state.viewingRun === null ? isLatest : state.viewingRun === he.runNumber;
 
           return (
             <li
@@ -52,7 +52,7 @@ export function RunHistory({ state, dispatch }: RunHistoryProps): JSX.Element | 
                 )}
               </button>
               <span className="run-history__tag">
-                {isCurrentLatest ? HISTORY_CURRENT : HISTORY_OLDER}
+                {isLatest ? HISTORY_CURRENT : HISTORY_OLDER}
               </span>
             </li>
           );

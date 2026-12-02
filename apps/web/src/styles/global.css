@@ -204,7 +204,7 @@ main {
 }
 
 .btn--primary:hover:not(:disabled) {
-  background: var(--color-thread);
+  background: var(--color-primary-hover);
   border-color: var(--color-thread-active);
 }
 

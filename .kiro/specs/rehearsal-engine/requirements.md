@@ -123,6 +123,13 @@ be `null` and the trace SHALL carry an `outcome` of `"completed"`.
 **US-4.5:** When the rehearsal stops on a blocked step, the trace SHALL carry an
 `outcome` of `"blocked"`.
 
+**US-4.6:** Every part of a returned `Trace` SHALL be a snapshot taken when the run
+finishes. `blockedAt.sourceLines`, each entry of `blockedAt.missingDependencies` and
+each range in `steps` SHALL be new objects, not references to the caller's `Step`
+objects. A caller that edits its steps or dependencies after the run SHALL NOT change
+the trace, so the `Unresolved` entries and `blockedAt.missingDependencies` of one trace
+always describe the same run, and so does a report built from it later.
+
 ---
 
 ### US-5 Replay against an edited runbook keeps revision history
@@ -159,8 +166,8 @@ each showing the label (`Observed` / `Assumed` / `Simulated` / `Unresolved`), th
 step title, and the dependency name where applicable.
 
 **US-6.3:** When the rehearsal outcome is `"blocked"`, the report SHALL include a
-clearly marked section showing the blocked step id, its source lines, and each missing
-dependency.
+clearly marked section showing the blocked step named as US-6.8 describes (step number,
+title and source lines, and not the internal step id), and each missing dependency.
 
 **US-6.4:** When the rehearsal outcome is `"completed"`, the report SHALL state that
 all steps passed without a missing dependency.

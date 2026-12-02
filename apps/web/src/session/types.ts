@@ -33,6 +33,17 @@ export interface ReviewedStep {
   proposals: ProposedDependency[];
   confirmed: Dependency[];
   reviewed: boolean;
+  /**
+   * Proposals the user removed or renamed away. Kept for the revision so that
+   * "Accept all proposed" never brings them back. A proposal is open when it is
+   * neither confirmed nor discarded. Absent means none.
+   */
+  discarded?: Dependency[];
+  /**
+   * Source line each confirmed dependency came from, keyed by "kind:name" (see
+   * dependencyKey). A dependency added by hand has no entry. Absent means none.
+   */
+  confirmedLines?: Record<string, number>;
 }
 
 export interface HistoryEntry {
@@ -67,6 +78,8 @@ export type Action =
   | { type: "SUBMIT_IMPORT" }
   | { type: "ACCEPT_DEPENDENCY"; stepId: string; dep: Dependency }
   | { type: "REMOVE_DEPENDENCY"; stepId: string; dep: Dependency }
+  // The old dependency is the one named oldName with the kind of newDep: a rename keeps
+  // the kind, so it cannot touch a dependency of the other kind that has the same name.
   | { type: "RENAME_DEPENDENCY"; stepId: string; oldName: string; newDep: Dependency }
   | { type: "ADD_DEPENDENCY"; stepId: string; dep: Dependency }
   | { type: "MARK_STEP_REVIEWED"; stepId: string }

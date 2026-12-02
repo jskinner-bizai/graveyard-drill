@@ -20,8 +20,13 @@ describe("ReviewStage", () => {
     render(<ReviewStage dispatch={vi.fn()} state={state} />);
     // The cache-flush fixture has 4 steps
     expect(state.reviewedSteps.length).toBe(4);
+    // The titles also appear in the numbered document, so query the step card headings.
+    const headings = screen
+      .getAllByRole("heading", { level: 3 })
+      .map((h) => h.textContent ?? "");
     for (const rs of state.reviewedSteps) {
-      expect(screen.getByText(new RegExp(rs.parsed.title.slice(0, 10)))).toBeDefined();
+      const needle = rs.parsed.title.slice(0, 10);
+      expect(headings.some((h) => h.startsWith("Step ") && h.includes(needle))).toBe(true);
     }
   });
 

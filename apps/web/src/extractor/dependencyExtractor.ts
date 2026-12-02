@@ -3,6 +3,7 @@
 
 import type { DependencyKind, ParsedStep } from "@graveyard-drill/engine";
 import type { ProposedDependency } from "../session/types.js";
+import { fencedLineFlags } from "../fences.js";
 
 export type { ProposedDependency };
 
@@ -21,8 +22,13 @@ const TOKEN_RE = /`([^`]+)`\s*\((resource|assumption)\)/g;
 export function extractDependencies(step: ParsedStep): ProposedDependency[] {
   const proposals: ProposedDependency[] = [];
   const lines = step.bodyText.split("\n");
+  // A line inside a fenced code block is code, not a Required line (US-W2.2a).
+  const fenced = fencedLineFlags(lines);
 
   for (let i = 0; i < lines.length; i++) {
+    if (fenced[i] === true) {
+      continue;
+    }
     const line = lines[i] ?? "";
     const match = REQUIRED_LINE_RE.exec(line);
     if (match === null) {

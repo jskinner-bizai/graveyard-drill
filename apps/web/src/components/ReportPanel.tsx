@@ -1,9 +1,11 @@
 import { useState } from "react";
 import "./ReportPanel.css";
 import {
+  ANNOUNCE_COPY_FAILED,
   REPORT_BTN_COPY,
   REPORT_BTN_EXPORT,
   REPORT_STATUS_COPIED,
+  REPORT_STATUS_COPY_FAILED,
   REPORT_STATUS_DOWNLOADED,
 } from "../copy.js";
 import { buildReportText, reportFileName } from "../report.js";
@@ -42,10 +44,20 @@ export function ReportPanel({ entry, onAnnounce }: ReportPanelProps): JSX.Elemen
 
   function handleCopy(): void {
     const text = buildReportText(entry);
-    void navigator.clipboard.writeText(text).then(() => {
-      showStatus(REPORT_STATUS_COPIED);
-      onAnnounce(REPORT_STATUS_COPIED);
-    });
+    const failed = (): void => {
+      showStatus(REPORT_STATUS_COPY_FAILED);
+      onAnnounce(ANNOUNCE_COPY_FAILED);
+    };
+    // The Clipboard API can be missing, can throw at once, or can reject later. Each
+    // path says so on screen and in the live region, and points at the download.
+    try {
+      void navigator.clipboard.writeText(text).then(() => {
+        showStatus(REPORT_STATUS_COPIED);
+        onAnnounce(REPORT_STATUS_COPIED);
+      }, failed);
+    } catch {
+      failed();
+    }
   }
 
   return (

@@ -30,7 +30,9 @@ request.
 
 **US-W1.3** When a Markdown string is submitted, the app SHALL call `parseRunbook`
 from the engine and display the resulting document alongside 1-based line numbers
-visible in the gutter at every line.
+visible in the gutter at every line. The review screen SHALL render the whole
+document this way (every line, numbered from 1), next to the step cards, so each
+source line a card cites can be found on screen.
 
 **US-W1.4** When a document is displayed, the app SHALL show the `revisionId`
 returned by the parser in a visible location, labelled "Revision". While the text in
@@ -52,7 +54,15 @@ area is not the text of that revision (the user has changed it since), the app S
 show a short line in place of the revision id and the step count. The line SHALL say
 that the text has changed since that revision and will be read again on "Review
 steps". When the text is the text of the revision again, the revision id and the step
-count SHALL show again.
+count SHALL show again. The revision bar at the top of the page SHALL follow the same
+rule: on the import screen it SHALL NOT show while the text differs from the text of
+the revision it names. On a result screen the bar SHALL show the revision id of the
+viewed run, not the revision id of the latest parse.
+
+**US-W1.9** The runbook title in the report SHALL be the first level-one heading
+(`# Title`) that is outside a fenced code block. A line that starts with a hash and a
+space inside a fence is code and SHALL NOT become the title. When there is no such
+heading the title is "Untitled runbook".
 
 ---
 
@@ -71,6 +81,11 @@ extractor SHALL scan only lines of the form `Required: ` followed by one or more
 backtick-quoted names each followed by either `(resource)` or `(assumption)`. It
 SHALL record the source line number of every proposal.
 
+**US-W2.2a** The extractor SHALL ignore every line inside a fenced code block, using
+the same fence rule as the engine parser (three or more backticks or tildes opens a
+fence, the same character at least as many times closes it, an unclosed fence runs to
+the end of the document). A `Required:` line inside a fence is code, not a proposal.
+
 **US-W2.3** When the extractor proposes a dependency name, the name SHALL be a
 substring that appears literally in the step's `bodyText`. The extractor SHALL NOT
 invent names that are not present in the step text.
@@ -81,8 +96,23 @@ rename it (change the name string while keeping the kind), or add a new dependen
 hand (enter a name and select resource or assumption). Rename and add-dependency are
 inline forms inside the step card, not modal dialogs.
 
+Every dependency action (accept, remove, rename, and the scenario toggles) SHALL
+identify a dependency by its name and its kind together. A step can hold a resource
+and an assumption with the same name; an action on one SHALL NOT change the other. A
+rename keeps the kind. A rename to a name and kind the step already has merges the two
+into one entry.
+
+Each proposal the extractor made has one disposition for the revision: open, accepted
+or discarded. Accepting moves it to accepted. Removing or renaming away a confirmed
+dependency that came from a proposal moves that proposal to discarded. "Accept all
+proposed" SHALL accept open proposals only, so it never brings back a proposal the
+user discarded. The dispositions are kept while the revision stays the same.
+
 **US-W2.5** When the user accepts a dependency, the step view SHALL show it with
 its kind label ("resource" or "assumption") and the source line the proposal came from.
+The line stays on the confirmed row after "Accept" and after "Accept all proposed", and
+moves with the dependency when it is renamed. A dependency added by hand has no source
+line and shows none.
 
 **US-W2.6** When the review stage is shown, the app SHALL display how many steps are
 still waiting to be reviewed. The "Start scenario" button SHALL remain disabled until
@@ -105,6 +135,17 @@ in three clicks (load fixture, accept all, run rehearsal).
 "Confirmed") SHALL show only when its group holds at least one dependency. A proposal
 that is already confirmed does not count as an open proposal, so after "Accept all
 proposed" a step card shows no "Proposed" label.
+
+**US-W2.11** When the parser finds no step, the review screen SHALL say so, say what
+counts as a step (a heading of level two or three, `##` or `###`, or a list item that
+starts at the left edge with `-`, `*`, `+` or a number and a point, outside fenced code
+blocks), and offer an "Edit runbook" button that returns to the import screen with the
+text kept. The lantern SHALL rest on that button. The user is never left on a screen
+with no way back.
+
+**US-W2.12** The step card SHALL show the stable step id (for example `step-33`) next
+to the title and line range, and so SHALL the dead step panel (US-W5.1). The id is
+shown on screen only. The exported report never contains it (engine US-6.8).
 
 ---
 
@@ -136,11 +177,15 @@ toggles, the app SHALL enable a "Run rehearsal" button.
 `runRehearsal` with the confirmed `Step[]`, the `Scenario`, and the current
 `revisionId`, and SHALL advance to the rehearsal view.
 
-**US-W3.7** Scenario toggles are stored by dependency name. They survive
-`RETURN_TO_IMPORT`, `RETURN_TO_REVIEW`, and a subsequent `SUBMIT_IMPORT`. A
-dependency name that is new after editing a document starts as unavailable or
-unconfirmed. Renaming a dependency in the review stage counts as removing the old name
-and adding the new one.
+**US-W3.7** Scenario toggles are stored by dependency name and kind. They survive
+`RETURN_TO_IMPORT`, `RETURN_TO_REVIEW`, and a subsequent `SUBMIT_IMPORT`, but a toggle
+is kept only while that name and kind is still required by some step (confirmed, or an
+open proposal) in the current revision. When the last requirement for a name and kind
+goes away (remove, or rename away), its toggle is dropped at once. A name that comes
+back later starts unchecked, so a confirmation never returns by itself. A dependency
+name that is new after editing a document starts as unavailable or unconfirmed.
+Renaming a dependency in the review stage counts as removing the old name and adding
+the new one. A resource and an assumption with the same name are two toggles.
 
 ---
 
@@ -175,7 +220,9 @@ production-safe.
 outcome ("Rehearsal blocked at step N, {title}. M missing dependencies." with the
 singular "1 missing dependency" for one, or "Rehearsal completed. All N steps
 passed.") to screen readers as soon as the result is available. N is the 1-based
-number of the blocked step.
+number of the blocked step. Every run SHALL be announced, including a Replay that
+gives the same outcome as the run before: the live region SHALL change its content
+node for each announcement, so a repeated sentence is still read.
 
 **US-W4.8** When the rehearsal view is shown, a "Replay" action SHALL be available
 that reruns the current scenario against the current document and reviewed steps in
@@ -272,14 +319,20 @@ run entry.
 
 **US-W6.3** History is an append-only list. Each entry has a run number starting at
 1. When the user selects a prior run, the app SHALL display that run's own document
-snapshot and its own highlighted source passage, never the current text.
+snapshot and its own highlighted source passage, never the current text. A completed
+run SHALL show the stored text too: when an earlier run is viewed, the result screen
+SHALL render the full numbered text of that run's revision. Anything on a result screen
+that names a revision SHALL use the viewed run's revision id.
 
 **US-W6.4** When the user selects a prior run from the history list, the app SHALL
 display that run's outcome, entries, and blocked-at information exactly as recorded.
 The displayed data SHALL come from the stored entry, not from re-running the engine.
 
 **US-W6.5** When a prior run is displayed, the app SHALL show a label indicating
-that it is a historical run and not the current one.
+that it is a historical run and not the current one. In the history list the tag
+"(current)" belongs to the run with the highest run number and "(earlier)" to every
+other run, whichever run is being viewed. The run being viewed is marked with
+`aria-current`, and the tag is chronology only.
 
 **US-W6.6** When the history list is shown, entries SHALL be shown in reverse run
 order (most recent first).
@@ -296,8 +349,10 @@ that calls `generateReport` with the current trace and metadata and triggers a b
 file download of the resulting string as a `.txt` file, using a `Blob` with MIME type
 `text/plain`.
 
-**US-W7.2** When the report is exported, the filename SHALL include the scenario
-name and revision id so that multiple exports from the same session are distinct.
+**US-W7.2** When the report is exported, the filename SHALL include the run number,
+the scenario name and the revision id (`graveyard-drill-run-2-<scenario>-<revision>.txt`)
+so that a blocked run and a completed run of the same scenario and revision, and
+multiple exports from the same session, are distinct.
 
 **US-W7.3** When a trace is available, the app SHALL show a "Copy report" button
 that writes the report string to the clipboard using the Clipboard API.
@@ -308,6 +363,10 @@ text. This requirement mirrors US-6.6 from the engine spec.
 
 **US-W7.5** When the report action completes, the app SHALL show a brief status
 message ("Copied." or "Downloaded.") that disappears after a short delay.
+
+**US-W7.6** When the clipboard write is rejected or the Clipboard API is not
+available, the app SHALL say so on screen and in the live region and say that the report
+can still be downloaded. A failed copy is never silent.
 
 ---
 
@@ -343,10 +402,14 @@ large screens.
 
 **US-W9.1** When the app is used with a keyboard only, every interactive element
 SHALL be reachable in a logical tab order and SHALL show a visible focus ring. No
-element SHALL trap keyboard focus.
+element SHALL trap keyboard focus. When the user opens a run from the history, focus
+SHALL move to the heading of the result screen that is then shown, so it never drops
+to the document body when the result component is swapped.
 
 **US-W9.2** When any text is rendered, it SHALL meet WCAG 2.1 Level AA minimum
-contrast ratio: 4.5:1 for normal text, 3:1 for large text (18 pt or 14 pt bold).
+contrast ratio: 4.5:1 for normal text, 3:1 for large text (18 pt or 14 pt bold). This
+holds in every state that carries text, including hover and keyboard focus: the
+primary button on hover and the skip link on focus are rows of the contrast table.
 
 **US-W9.3** When the user's operating system has `prefers-reduced-motion: reduce`
 active, all CSS animations and transitions (including the ghost drift, the thread
@@ -357,7 +420,9 @@ cuts. With the walk off, the final state of every element shows immediately.
 announce the outcome text to screen readers without requiring user action.
 
 **US-W9.5** When the layout is rendered at 360px viewport width, all content and
-controls SHALL be visible and operable without horizontal scrolling.
+controls SHALL be visible and operable without horizontal scrolling. A dependency name of
+60 characters with no spaces SHALL wrap inside its row on the review and scenario
+screens and SHALL NOT widen the page.
 
 **US-W9.6** When the layout is rendered at any width from 360px to 1920px, the
 layout SHALL adapt without clipping interactive elements or truncating labels.
@@ -372,6 +437,9 @@ reader. No state SHALL be carried by colour alone.
 **US-W9.9** When CSS token values are defined, the contrast ratios between every
 foreground and background pair SHALL be verified by an automated test using the WCAG
 formula. The test SHALL live in `apps/web/tests` and SHALL run as part of `npm test`.
+The table SHALL include the text and background pair of every hover and focus rule
+that carries text, and a test SHALL check that the primary button hover rule in
+`global.css` resolves to a pair in the table.
 
 **US-W9.10** When the layout is narrower than about 560px, a trace list entry SHALL
 show its dependency tag on its own line under the step title, so that the title gets

@@ -15,7 +15,7 @@ import {
   APP_NAV_LABEL,
   APP_REVISION_BAR,
 } from "./copy.js";
-import { selectViewedEntry } from "./session/selectors.js";
+import { selectRevisionBar, selectViewedEntry } from "./session/selectors.js";
 import type { Stage } from "./session/types.js";
 
 const STAGE_TRAIL: Array<{ key: Stage | "rehearsal-or-dead"; label: string }> = [
@@ -35,7 +35,7 @@ function trailCurrent(stage: Stage): string {
 
 export default function App(): JSX.Element {
   const [state, dispatch] = useReducer(reduce, initialState);
-  const [liveText, setLiveText] = useState("");
+  const [live, setLive] = useState({ text: "", count: 0 });
   const mainRef = useRef<HTMLElement>(null);
 
   // The rehearsal walk plays for the latest run when it is first shown, and not again
@@ -56,11 +56,14 @@ export default function App(): JSX.Element {
   }
   const walking = walkRun !== null && walkRun === latestRun && state.viewingRun === null;
 
-  // Move focus to the stage heading when the screen changes: a new stage, or a new
-  // run on the same stage (Replay). The first render is left alone so the skip link
-  // stays the first tab stop. Comparing against the previous key (not a first-run
-  // flag) keeps this correct when StrictMode runs effects twice.
-  const focusKey = `${state.stage}:${String(state.history.length)}`;
+  // Move focus to the stage heading when the screen changes: a new stage, a new run on
+  // the same stage (Replay), or another run opened from the history. Opening a run can
+  // swap the result component (a blocked run to a completed one), which unmounts the
+  // history button that was clicked, so focus would fall to the document body. The first
+  // render is left alone so the skip link stays the first tab stop. Comparing against
+  // the previous key (not a first-run flag) keeps this correct when StrictMode runs
+  // effects twice.
+  const focusKey = `${state.stage}:${String(state.history.length)}:${String(state.viewingRun)}`;
   const previousFocusKey = useRef(focusKey);
   useEffect(() => {
     if (previousFocusKey.current === focusKey) return;
@@ -71,9 +74,13 @@ export default function App(): JSX.Element {
     heading.focus();
   }, [focusKey]);
 
+  // Every announcement replaces the node in the live region, so the same sentence twice
+  // (a Replay with the same outcome) is still a change that assistive technology reads.
   function handleAnnounce(msg: string): void {
-    setLiveText(msg);
+    setLive((previous) => ({ text: msg, count: previous.count + 1 }));
   }
+
+  const revisionBarId = selectRevisionBar(state);
 
   const currentTrailKey = trailCurrent(state.stage);
 
@@ -130,7 +137,7 @@ export default function App(): JSX.Element {
         aria-atomic="true"
         className="sr-only"
       >
-        {liveText}
+        {live.text === "" ? null : <span key={live.count}>{live.text}</span>}
       </div>
 
       <SceneHeader />
@@ -153,8 +160,8 @@ export default function App(): JSX.Element {
           </ol>
         </nav>
 
-        {state.parsed !== null && (
-          <p className="revision-bar">{APP_REVISION_BAR(state.parsed.revisionId)}</p>
+        {revisionBarId !== null && (
+          <p className="revision-bar">{APP_REVISION_BAR(revisionBarId)}</p>
         )}
 
         {renderStage()}

@@ -27,10 +27,17 @@ import {
   REVIEW_RENAME_ARIA,
   DEP_KIND_TAG,
   REVIEW_SOURCE_LINE,
+  REVIEW_NO_STEPS,
+  REVIEW_BTN_BACK,
+  SOURCE_DOCUMENT_HEADING,
+  STEP_ID_TAG,
 } from "../copy.js";
+import { LineGutter } from "../components/LineGutter.js";
 import {
   selectAllReviewed,
+  selectConfirmedLine,
   selectLanternTarget,
+  selectOpenProposals,
   selectUnreviewedCount,
 } from "../session/selectors.js";
 import type { Action, Dependency, ReviewedStep, SessionState } from "../session/types.js";
@@ -96,16 +103,15 @@ function StepCard({ rs, index, dispatch }: StepCardProps): JSX.Element {
   const src = rs.parsed.sourceLines;
   const label = REVIEW_STEP_LABEL(index + 1, rs.parsed.title, src.startLine, src.endLine);
 
-  // A proposal that is already confirmed is not shown again. A group label shows only
-  // when its group has at least one dependency, so after Accept all there is no
+  // A proposal that is confirmed or discarded is not shown again. A group label shows
+  // only when its group has at least one dependency, so after Accept all there is no
   // empty "Proposed" label above "Confirmed".
-  const openProposals = rs.proposals.filter(
-    (p) => !rs.confirmed.some((d) => d.name === p.name && d.kind === p.kind)
-  );
+  const openProposals = selectOpenProposals(rs);
 
   return (
     <div className="review-step">
       <h3 className="review-step__header">{label}</h3>
+      <p className="review-step__id">{STEP_ID_TAG(rs.parsed.id)}</p>
 
       {rs.reviewed ? (
         <p className="review-step__status">{REVIEW_CONFIRMED}</p>
@@ -165,6 +171,11 @@ function StepCard({ rs, index, dispatch }: StepCardProps): JSX.Element {
                 <>
                   <span className="review-step__dep-name">{d.name}</span>
                   <span className="review-step__dep-kind">{DEP_KIND_TAG(d.kind)}</span>
+                  {selectConfirmedLine(rs, d) !== null && (
+                    <span className="review-step__dep-line">
+                      {REVIEW_SOURCE_LINE(selectConfirmedLine(rs, d) ?? 0)}
+                    </span>
+                  )}
                   <button
                     type="button"
                     className="btn"
@@ -237,11 +248,36 @@ export function ReviewStage({ dispatch, state }: ReviewStageProps): JSX.Element 
     dispatch({ type: "ADVANCE_TO_SCENARIO" });
   }
 
+  function handleBack(): void {
+    dispatch({ type: "RETURN_TO_IMPORT" });
+  }
+
+  const noSteps = state.reviewedSteps.length === 0;
+
   return (
     <div className="review-stage">
       <h2 className="stage-heading">{REVIEW_HEADING}</h2>
 
-      {!allReviewed && (
+      {noSteps && (
+        <div className="review-stage__no-steps">
+          <p>{REVIEW_NO_STEPS}</p>
+          <button
+            id="review-back"
+            type="button"
+            className="btn btn--primary"
+            onClick={handleBack}
+            data-lantern={lanternTarget === "review-back" ? "true" : undefined}
+          >
+            {lanternTarget === "review-back" ? (
+              <LanternBadge>{REVIEW_BTN_BACK}</LanternBadge>
+            ) : (
+              REVIEW_BTN_BACK
+            )}
+          </button>
+        </div>
+      )}
+
+      {!noSteps && !allReviewed && (
         <p className="review-stage__summary">{REVIEW_WAITING_COUNT(unreviewedCount)}</p>
       )}
 
@@ -251,6 +287,7 @@ export function ReviewStage({ dispatch, state }: ReviewStageProps): JSX.Element 
           type="button"
           className="btn"
           onClick={handleAcceptAll}
+          disabled={noSteps}
           data-lantern={lanternTarget === "accept-all-proposals" ? "true" : undefined}
         >
           {lanternTarget === "accept-all-proposals" ? (
@@ -280,6 +317,11 @@ export function ReviewStage({ dispatch, state }: ReviewStageProps): JSX.Element 
           <StepCard key={rs.parsed.id} rs={rs} index={i} dispatch={dispatch} />
         ))}
       </div>
+
+      <section className="review-stage__source">
+        <h3 className="review-stage__source-heading">{SOURCE_DOCUMENT_HEADING}</h3>
+        <LineGutter rawText={state.rawText} highlight={null} />
+      </section>
     </div>
   );
 }

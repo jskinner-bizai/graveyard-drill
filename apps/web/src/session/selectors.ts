@@ -1,23 +1,80 @@
 // selectors.ts: pure derived-data selectors over SessionState.
 // No side effects. No React imports.
 
-import type { Scenario, Step, Trace } from "@graveyard-drill/engine";
-import type { HistoryEntry, ReviewedStep, SessionState } from "./types.js";
+import type { Dependency, Scenario, Step, Trace } from "@graveyard-drill/engine";
+import { parseRunbook } from "@graveyard-drill/engine";
+import { fencedLineFlags } from "../fences.js";
+import type { HistoryEntry, ProposedDependency, ReviewedStep, SessionState } from "./types.js";
 
 // Matches a level-one ATX heading: one hash, a space, then the title text.
-const H1_RE = /^#\s+(.+)$/m;
+const H1_RE = /^#\s+(.+)$/;
+
+/** Key of a dependency in maps: kind and name together, so the two kinds never mix. */
+export function dependencyKey(dep: Dependency): string {
+  return `${dep.kind}:${dep.name}`;
+}
+
+function sameDependency(a: Dependency, b: Dependency): boolean {
+  return a.name === b.name && a.kind === b.kind;
+}
 
 /**
- * Derive the runbook title from the first level-one heading in the document.
- * Falls back to "Untitled runbook" when none is found.
+ * Proposals the user has not yet decided: neither confirmed nor discarded.
+ * Pure: reads only the step.
+ */
+export function selectOpenProposals(rs: ReviewedStep): ProposedDependency[] {
+  const discarded = rs.discarded ?? [];
+  return rs.proposals.filter(
+    (p) => !rs.confirmed.some((d) => sameDependency(d, p)) && !discarded.some((d) => sameDependency(d, p))
+  );
+}
+
+/** Source line a confirmed dependency came from, or null when it was added by hand. */
+export function selectConfirmedLine(rs: ReviewedStep, dep: Dependency): number | null {
+  const line = rs.confirmedLines?.[dependencyKey(dep)];
+  return line === undefined ? null : line;
+}
+
+/**
+ * Derive the runbook title from the first level-one heading that is outside a fenced
+ * code block. Falls back to "Untitled runbook" when none is found.
  * Pure: reads only state.rawText.
  */
 export function selectRunbookTitle(state: SessionState): string {
-  const match = H1_RE.exec(state.rawText);
-  if (match !== null) {
-    return match[1]?.trim() ?? "Untitled runbook";
+  const lines = state.rawText.split("\n");
+  const fenced = fencedLineFlags(lines);
+  for (let i = 0; i < lines.length; i++) {
+    if (fenced[i] === true) continue;
+    const match = H1_RE.exec(lines[i] ?? "");
+    if (match !== null) {
+      const title = match[1]?.trim() ?? "";
+      return title.length > 0 ? title : "Untitled runbook";
+    }
   }
   return "Untitled runbook";
+}
+
+/**
+ * True when the text in the import box is not the text of the parsed revision.
+ * The revision id is a hash of the text, so parsing the text again answers it.
+ */
+export function selectTextChanged(state: SessionState): boolean {
+  return state.parsed !== null && parseRunbook(state.rawText).revisionId !== state.parsed.revisionId;
+}
+
+/**
+ * The revision id for the bar at the top of the page, or null when no bar shows.
+ * A result screen shows the viewed run's revision. The import screen shows nothing
+ * while its text differs from the parsed revision. Other screens show the parsed one.
+ */
+export function selectRevisionBar(state: SessionState): string | null {
+  if (state.stage === "rehearsal" || state.stage === "dead-step" || state.stage === "history") {
+    const viewed = selectViewedEntry(state);
+    if (viewed !== null) return viewed.revisionId;
+  }
+  if (state.parsed === null) return null;
+  if (state.stage === "import" && selectTextChanged(state)) return null;
+  return state.parsed.revisionId;
 }
 
 export function selectReviewedSteps(state: SessionState): ReviewedStep[] {
@@ -119,6 +176,7 @@ export function selectViewedEntry(state: SessionState): HistoryEntry | null {
  * Lantern target table (from design.md):
  *   import    text empty                    -> textarea#runbook-input
  *   import    text present                  -> button#submit-import
+ *   review    no steps found               -> button#review-back
  *   review    any step not reviewed         -> button#accept-all-proposals
  *   review    all steps reviewed            -> button#advance-to-scenario
  *   scenario  (any)                         -> button#run-rehearsal
@@ -139,6 +197,10 @@ export function selectLanternTarget(state: SessionState): string {
     }
 
     case "review": {
+      // No step found: the only useful action is the way back to the editor.
+      if (state.reviewedSteps.length === 0) {
+        return "review-back";
+      }
       const allReviewed =
         state.reviewedSteps.length > 0 &&
         state.reviewedSteps.every((rs) => rs.reviewed);
