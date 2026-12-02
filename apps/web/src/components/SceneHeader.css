@@ -15,6 +15,10 @@
 }
 
 /* Moon: a soft halo under a lit disc. */
+.scene-header__halo {
+  fill: url("#scene-moon-halo");
+}
+
 .scene-header__halo-inner {
   stop-color: var(--color-moon-fill);
 }

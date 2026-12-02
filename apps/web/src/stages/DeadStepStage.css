@@ -17,7 +17,28 @@
   font-family: var(--font-heading);
   font-size: var(--text-lg);
   color: var(--color-text-primary);
-  margin-bottom: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+
+/* The step id sits on its own line directly under the title. Colour, font and size
+   come from the shared .step-id rule in global.css. */
+.dead-step-stage__step-id {
+  margin-bottom: var(--space-3);
+}
+
+.dead-step-stage__viewing-notice {
+  font-size: var(--text-sm);
+  color: var(--color-lantern);
+  font-style: italic;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-lantern);
+  border-radius: 4px;
+}
+
+.dead-step-stage__disclaimer {
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+  font-style: italic;
 }
 
 .dead-step-stage__step-info {

@@ -33,12 +33,9 @@
   min-width: 0;
 }
 
+/* Colour, font and size come from the shared .step-id rule in global.css. */
 .review-step__id {
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  color: var(--color-text-secondary);
   margin-bottom: var(--space-2);
-  overflow-wrap: anywhere;
 }
 
 .review-stage__no-steps {

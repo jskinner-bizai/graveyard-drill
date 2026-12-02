@@ -216,6 +216,17 @@ main {
   margin-bottom: var(--space-6);
 }
 
+/* The step id, as in "id step-33". One rule for every place that shows one: the review
+   card and the dead step panel use this class, so they look alike. text-secondary on
+   the surface colour is a row in PALETTE_PAIRS. The wrappers add spacing only. */
+.step-id {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
 /* Revision bar */
 .revision-bar {
   font-family: var(--font-mono);

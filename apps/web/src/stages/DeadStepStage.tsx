@@ -181,7 +181,7 @@ export function DeadStepStage({
             style={walkStepStyle(plan.tailStep)}
           >
             <h3 className="dead-step-stage__step-title">{stepTitle}</h3>
-            <p className="dead-step-stage__step-id">{STEP_ID_TAG(blockedStepId)}</p>
+            <p className="step-id dead-step-stage__step-id">{STEP_ID_TAG(blockedStepId)}</p>
             <p className="dead-step-stage__step-info">
               {DEAD_STEP_DETAIL(
                 stepNumber,

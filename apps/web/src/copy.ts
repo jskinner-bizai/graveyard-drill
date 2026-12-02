@@ -49,6 +49,11 @@ export const REVIEW_BTN_BACK = "Edit runbook";
 // Heading above the full numbered runbook text on the review screen and on an earlier run.
 export const SOURCE_DOCUMENT_HEADING = "Runbook text";
 
+// Heading above the stored text of an earlier run: which run and which revision it is.
+export function SOURCE_RUN_HEADING(runNumber: number, revisionId: string): string {
+  return `Saved source of run ${String(runNumber)}, revision ${revisionId}`;
+}
+
 // The stable step id, as in "id step-33".
 export function STEP_ID_TAG(stepId: string): string {
   return `id ${stepId}`;

@@ -1169,3 +1169,52 @@ Web tests, `apps/web/tests`:
 **Not verified:** no check was run. `npm run typecheck`, `npm test` and `npm run build` are to be run, and the Stop hook is expected to run the first two at the end of this session. The built app is to be looked at again at 360px for F12 and for the F3 and F7 screens.
 
 **Checks run after this session (by hand, 2026-12-02, 11:11 AM):** the session ran from 10:54 AM to 11:06 AM. The Stop hook ran the typecheck and the tests when the session first stopped, found 2 failing web tests and handed them back (docs/hook-runs.jsonl, decision block); the fix for the duplicate title match was made in the same session. Checks afterwards: npm install ok, typecheck clean, 77 engine tests passing, 503 web tests passing, build clean.
+
+---
+
+## 2026-12-02 (fourth session)
+
+**Surface:** Kiro CLI chat, model Auto. No shell access in this session; every change is a static file edit. Nothing below was run.
+
+**Prompt summary:** User gave the state of commit 17bde35 and the check results for the third session (2026-12-02, 11:11 AM), and asked to finish two things that session left without CSS: the step id on the dead step panel, and the stored source text of an earlier completed run. Also a search for any other class added last session that no `.css` file defines. Spec first, then CSS and markup, then tests that read the real files.
+
+**Check results received (2026-12-02, 11:11 AM):** npm install ok, typecheck clean, 77 engine tests and 503 web tests passing, build clean. The Stop hook handed back two failing tests in the third session and the fix in that session cleared both. This session has not been checked. The results of `npm run typecheck`, `npm test` and `npm run build` for the files below are to be added by the user.
+
+**What changed**
+
+Spec:
+- `.kiro/specs/web-rehearsal/design.md`: three new sections after LineGutter: Step id, Stored source of an earlier run, Classes need a rule. One copy table row for `SOURCE_RUN_HEADING`.
+- `.kiro/specs/web-rehearsal/tasks.md`: three new sub-steps in T-W23 (step id look, stored source, classes without a rule), ticked for the files written. The Verify sub-step of T-W23 is still unticked.
+
+Source, `apps/web/src`:
+- `styles/global.css`: new shared rule `.step-id`: mono, `--text-sm`, `--color-text-secondary`, wraps anywhere.
+- `stages/ReviewStage.tsx`: the step id element has the classes `step-id review-step__id`.
+- `stages/ReviewStage.css`: `.review-step__id` keeps only its bottom margin. Font, size and colour moved to `.step-id`.
+- `stages/DeadStepStage.tsx`: the step id element has the classes `step-id dead-step-stage__step-id`. It was already a `<p>` between the title and the sentence.
+- `stages/DeadStepStage.css`: rules for `.dead-step-stage__step-id` (bottom margin), `.dead-step-stage__viewing-notice` and `.dead-step-stage__disclaimer`. The title's bottom margin went from `--space-2` to `--space-1` so the id sits directly under it.
+- `stages/RehearsalStage.tsx`: the stored text is `LineGutter` inside a `div` with `role="region"`, `aria-labelledby` and `tabIndex={0}`. The heading has an id and uses `SOURCE_RUN_HEADING`. The `SOURCE_DOCUMENT_HEADING` import is gone from this file.
+- `stages/RehearsalStage.css`: rules for `.rehearsal-stage__source`, `.rehearsal-stage__source-heading` and `.rehearsal-stage__source-body`. The body has the same background, border, radius and padding as `.dead-step-stage__source`, `max-height: calc(24 * 1.5 * var(--text-sm) + 2 * var(--space-3))` and `overflow: auto`.
+- `copy.ts`: `SOURCE_RUN_HEADING(runNumber, revisionId)`, for example "Saved source of run 1, revision a1b2c3d4". The revision is the first 8 characters, as in the run history. The wording avoids "Runbook text" so that `getByLabelText(/Runbook text/i)` in other tests cannot match the new region.
+
+Tests, `apps/web/tests`:
+- `resultScreenStyles.test.tsx`: new. The `.step-id` declarations, the text-secondary on surface row in `PALETTE_PAIRS`, spacing-only wrappers, every `STEP_ID_TAG` use in a `.tsx` file has the class, the rendered review card and dead step panel (the id is a `<p>` between the title and the sentence), the source box rules compared with the dead step source rule, the LineGutter rules, the rendered earlier run (heading with run and revision, labelled region, `tabindex` 0, one `LineGutter`, one row per line, reached by Tab), and a test that every static class name in `className` in a `.tsx` file under `src` is defined in some `.css` file.
+
+**Found by reading, for item 3 (classes with no rule):** `dead-step-stage__viewing-notice` and `dead-step-stage__disclaimer`. Both now have the same rules as their `rehearsal-stage__` twins. `rehearsal-stage__source` and `rehearsal-stage__source-heading` were the two named in the prompt, and `dead-step-stage__step-id` the third. I opened the `.tsx` and `.css` of the five stages, `App`, `ReportPanel`, `RunHistory`, `LineGutter`, `walk.css`, `global.css` and the `.tsx` of `StepMarker`, `TraceList`, `Legend`, `GhostNode`, `LanternBadge`, `ThreadLine` and `SceneHeader`. I did not open the CSS of those last seven, so the new class test is the check for them. If it lists a name there, add the rule or drop the class.
+
+**Differences from the prompt, and why**
+- The prompt asked for the dim text colour. The review card step id used `--color-text-secondary`, not `--color-text-dim`, so the shared rule uses text-secondary: the row on the surface colour has a floor of 6.0. The row for text-dim on surface has a floor of 4.0, under AA, so text-dim would not have passed.
+- Order of work: I edited the markup, the CSS and `copy.ts` for the two items before I wrote the design and tasks text. The spec is in the repo, but it was not written first.
+- I could not list `.kiro/steering` (reading a directory failed), so I did not open those files in this session. The product, structure and tech rules were in my context. I read `design.md` and `tasks.md` in parts: the visual design, the component sections and T-W23, not every line.
+- The sub-steps in T-W23 are new items, not the edit of an old one, so the F7 and F13 lines above them still read as they did.
+
+**Found and not changed**
+- `ReviewStage` shows the whole runbook in `review-stage__source` with no height limit, and its heading is "Runbook text". The prompt named only the earlier run block, so it was not changed.
+- `RehearsalStage.css` still holds rules for `.rehearsal-stage__history`, `.rehearsal-stage__history-heading` and `.history-list*` that no markup uses. Not asked.
+- Tests I did not open may pin old text: one that expects `SOURCE_DOCUMENT_HEADING` on an earlier run screen, or one that reads `.review-step__id` rules for font or colour. The Stop hook will show them.
+- No browser view. The 24 line height is arithmetic on the LineGutter line height. A wrapped line takes more than one row, so the block shows fewer than 24 lines of text when lines wrap.
+
+**Found by the Stop hook (first stop):** 513 of 514 web tests passed. The new class test listed `scene-header__halo` in `SceneHeader.tsx`, a real class with no rule, and `blocked` and `completed` in `RehearsalStage.tsx`, which were false positives: the test read the `"blocked"` and `"completed"` strings in `outcome--${...}` as class names. Fixes: `components/SceneHeader.css` has a `.scene-header__halo` rule (`fill: url("#scene-moon-halo")`, the same fill the attribute gives), and the test reads a `${...}` as a class list only when it stands alone. Not rerun yet.
+
+**Not verified:** no check was run in this session. The built app is to be looked at again for the dead step panel and for an earlier run with a long document.
+
+**Checks run after this session (by hand, 2026-12-02, 11:19 AM):** the session ran from 11:13 AM to 11:18 AM. The Stop hook found 1 failing web test at the first stop (the new check that every class name has a CSS rule) and handed it back; it was fixed in the session. Checks afterwards: npm install ok, typecheck clean, 77 engine tests passing, 514 web tests passing, build clean.

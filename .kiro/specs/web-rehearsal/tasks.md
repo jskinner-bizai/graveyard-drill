@@ -905,6 +905,18 @@ rendered test.
   `reviewFindings.test.ts`.
 - [x] F17 code: `RunHistory.tsx` tags by run number and uses `aria-current` for the
   viewed run. Test: `reviewFindings.test.tsx`.
+- [x] F13 follow-up, step id look: the step id on the dead step panel and on the review
+  card share one rule, `.step-id` in `global.css` (mono, `--text-sm`,
+  `--color-text-secondary`, a row in `PALETTE_PAIRS`). The dead step id is on its own
+  line directly under the title. Design.md, Step id. Tests: `resultScreenStyles.test.tsx`.
+- [x] F7 follow-up, stored source of an earlier run: `rehearsal-stage__source` gets the
+  dead step source look, a maximum height of about 24 lines, scrolling inside, a tab stop
+  with a region role, and a visible heading from `SOURCE_RUN_HEADING` that names the run
+  and revision. It uses `LineGutter`, with no duplicate markup. Design.md, Stored source
+  of an earlier run. Tests: `resultScreenStyles.test.tsx`.
+- [x] Follow-up, classes without a rule: `dead-step-stage__viewing-notice` and
+  `dead-step-stage__disclaimer` get rules in `DeadStepStage.css`. A test lists every
+  static class name in `src` that no `.css` file defines.
 - [x] Add an entry to `docs/kiro-log.md` for this session.
 - [ ] Verify: `npm run typecheck`, `npm test` and `npm run build` pass at the root.
 

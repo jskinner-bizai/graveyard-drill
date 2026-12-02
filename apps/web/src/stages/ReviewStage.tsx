@@ -111,7 +111,7 @@ function StepCard({ rs, index, dispatch }: StepCardProps): JSX.Element {
   return (
     <div className="review-step">
       <h3 className="review-step__header">{label}</h3>
-      <p className="review-step__id">{STEP_ID_TAG(rs.parsed.id)}</p>
+      <p className="step-id review-step__id">{STEP_ID_TAG(rs.parsed.id)}</p>
 
       {rs.reviewed ? (
         <p className="review-step__status">{REVIEW_CONFIRMED}</p>

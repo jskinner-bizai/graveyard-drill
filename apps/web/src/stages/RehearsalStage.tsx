@@ -27,7 +27,7 @@ import {
   ANNOUNCE_COMPLETED,
   VIEWING_RUN_NOTICE,
   VIEWING_BACK_TO_LATEST,
-  SOURCE_DOCUMENT_HEADING,
+  SOURCE_RUN_HEADING,
 } from "../copy.js";
 import { selectLanternTarget, selectViewedEntry } from "../session/selectors.js";
 import type { Action, SessionState } from "../session/types.js";
@@ -153,8 +153,18 @@ export function RehearsalStage({
 
       {isViewingOlder && (
         <section className="rehearsal-stage__source">
-          <h3 className="rehearsal-stage__source-heading">{SOURCE_DOCUMENT_HEADING}</h3>
-          <LineGutter rawText={entry.rawText} highlight={null} />
+          <h3 id="rehearsal-source-heading" className="rehearsal-stage__source-heading">
+            {SOURCE_RUN_HEADING(entry.runNumber, entry.revisionId.slice(0, 8))}
+          </h3>
+          {/* A scroll box is a tab stop so the keyboard can scroll it. */}
+          <div
+            className="rehearsal-stage__source-body"
+            role="region"
+            aria-labelledby="rehearsal-source-heading"
+            tabIndex={0}
+          >
+            <LineGutter rawText={entry.rawText} highlight={null} />
+          </div>
         </section>
       )}
 

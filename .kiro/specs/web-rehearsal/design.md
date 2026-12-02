@@ -1083,6 +1083,42 @@ a wrapped line.
 When viewing a historical run, the source passage is taken from `entry.rawText`, not
 from the current `state.rawText`.
 
+### Step id
+
+Every place that shows a step id (`STEP_ID_TAG`, "id step-33") gives the element the
+class `step-id`. One rule in `global.css` sets what it looks like: `--font-mono` at
+`--text-sm`, `--color-text-secondary`, wrapping anywhere for a long id. The pair is
+text-secondary on `--color-surface`, which is a row in `PALETTE_PAIRS` (floor 6.0), so
+the contrast is in the table. `--color-text-dim` is not used: its row on the surface
+colour has a floor of 4.0, under AA. The review card and the dead step panel add their
+own class for spacing only (`review-step__id`, `dead-step-stage__step-id`), so the two
+look alike. On the dead step panel the id is a `<p>` on its own line directly under the
+step title and above the sentence, and it is the smallest text in the panel. A test
+reads every `.tsx` file under `src` and fails when an element that renders a step id
+lacks the class.
+
+### Stored source of an earlier run
+
+When an earlier completed run is open, `RehearsalStage` shows the text that run was
+made from, under the viewing notice. It is `LineGutter` with no highlight, so the
+numbered gutter, the mono text and the wrapping at spaces are the ones the dead step
+passage has, and no markup is repeated. The block has the surface, border, radius and
+padding of `.dead-step-stage__source` (`--color-bg`, `--color-border`, 4px,
+`--space-3`). It stops at about 24 lines: `max-height` is 24 rows at the LineGutter line
+height of 1.5 plus the padding, and `overflow: auto` scrolls inside the block, so the
+trace below stays reachable. The block is a keyboard tab stop (`tabindex="0"`) with
+`role="region"` and `aria-labelledby` pointing at its heading, so a keyboard user can
+reach it and scroll it with the arrow keys, and a screen reader names it. The visible
+heading is `SOURCE_RUN_HEADING` in `copy.ts`: "Saved source of run 1, revision
+a1b2c3d4". The revision is the first 8 characters, as in the run history, and the run
+number is the viewed run. The review screen keeps its own heading, "Runbook text".
+
+### Classes need a rule
+
+Every static class name in a `className` in `src` has a rule in some `.css` file under
+`src`, or the class is removed. `resultScreenStyles.test.tsx` reads the real files and
+fails with the list of undefined names.
+
 ### TraceList
 
 An ordered list (`<ol>`) of trace entries. Each item contains:
@@ -1196,6 +1232,7 @@ dry: a tired, kind on-call engineer, not a product page.
 | REHEARSAL_DISCLAIMER | "A passing rehearsal does not mean production is safe." |
 | REHEARSAL_BTN_REPLAY | "Replay" |
 | REHEARSAL_REPLAY_PASS | "Replay passed. No missing dependencies found. A passing rehearsal does not mean production is safe." |
+| SOURCE_RUN_HEADING | "Saved source of run {n}, revision {revisionId}" |
 | REHEARSAL_NO_DATA | "No rehearsal data." |
 | DEAD_HEADING | "This is where it stops." |
 | DEAD_STEP_DETAIL | "Step {n}, {title} (lines {start}-{end}), could not proceed. {m} missing {dependency or dependencies}." |
