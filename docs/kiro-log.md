@@ -1033,3 +1033,54 @@ Tests:
 **Not verified:** no check was run in this session. `npm run typecheck`, `npm test` and `npm run build` are to be run by the user, and the built app walked: on a blocked run the heading should appear with the panel, and on an earlier run opened from the history it should be there at once. The Verify sub-steps of T-W22 and T-12 are unticked.
 
 **Checks run after this session (by hand, 2026-12-01, 10:40 PM):** the session ran from 10:29 PM to 10:36 PM. npm install ok, typecheck clean, 73 engine tests passing, 455 web tests passing, build clean.
+
+---
+
+## 2026-12-02
+
+**Surface:** Kiro CLI chat, model Auto. No shell access in this session; every change is a static file edit. Nothing below was run.
+
+**Prompt summary:** User gave the check results for commit d2793eb (2026-12-01, 10:40 PM) and asked to close the loop where each session ends with unrun checks that the user runs by hand. The ask: a Stop hook that runs the typecheck and the tests when a session stops and returns a failure to the agent in the same session.
+
+**Files written:**
+
+- `.kiro/hooks/verify-on-stop.json`: one hook, version v1, trigger Stop, command action `node tools/verify-on-stop.mjs`.
+- `tools/verify-on-stop.mjs`: plain Node ES module, no dependencies. Reads the hook event from stdin if it is JSON and takes `session_id` from it, else `unknown`. Runs `npm run typecheck` and then `npm test` at the repo root with `spawnSync`, shell true, ten minute timeout each. Appends one JSON line to `docs/hook-runs.jsonl`. On a red check it prints `{"decision":"block","reason":...}` with the failing check names and the last 60 lines of each failing output, ANSI codes stripped, at most twice per session id (count kept in a state file in the OS temp directory). The third time it exits 0 and records `gave-up`. All green: exit 0, nothing on stdout.
+- `.kiro/steering/tech.md`: new Hooks section.
+- `docs/kiro-log.md`: this entry.
+
+**Schema, checked against kiro.dev/docs/hooks on 2026-12-02:** the shape you described is right (version `v1`, a `hooks` array, `name`, `trigger`, `action.type` and `action.command`). One thing differed from the description: command hooks have a default timeout of 60 seconds, and the two checks can take up to twenty minutes. The hook therefore sets `"timeout": 1300` (seconds, the field sits on the hook, not inside `action`). Without it Kiro would cut the script off after a minute. I also added the optional `description` field, which is documentation only. The docs name the trigger "Agent Stop" in prose and show `Stop` as the trigger id in the confirm example, so I used `Stop` as you wrote it. The docs describe the top-level `{"decision": "block", "reason": ...}` output for SubagentStop; I used the same shape for Stop as you specified, and the docs page I read did not confirm it for Stop.
+
+**Choices not in the prompt:**
+
+- Both checks run even when the typecheck fails, so one block carries every failure. The reason has one section per failing check.
+- `tests` in the record is a list with one `{passed, failed}` object per `Tests` line vitest printed, because the root `npm test` runs the engine and web workspaces and prints two. `failed` is present only when vitest printed it.
+- A check that times out or cannot start records exit code -1.
+- The state file is `graveyard-drill-verify-on-stop-<session id>.json` in the OS temp directory. A passing run does not reset the count.
+- Kiro CLI 3.6 and later saves hook output over 3,000 characters to a file and shows the agent the first part and the path. A reason with 60 lines of output may be over that limit, so the agent may need to read that file.
+
+**Not verified:** the hook has not fired yet at the time of writing, because it was created inside this session. `docs/hook-runs.jsonl` does not exist yet. The script was not run, not syntax checked and not tried on Windows or Linux. No check passes or fails on the strength of this entry. The first line in `docs/hook-runs.jsonl` after the next session stops is the evidence that the hook fires.
+
+---
+
+## 2026-12-02 (second session)
+
+**Surface:** Kiro CLI chat, model Auto. No shell access in this session; every change is a static file edit. Nothing below was run.
+
+**Prompt summary:** User gave the check results for commit d2793eb (checked by the user on 2026-12-01, 10:40 PM) and asked for one more hook. The em dash character and the double hyphen used as a dash had slipped into files more than once and were being caught by hand before each commit. The hook should catch them when a file is written, in every session. No application code changes.
+
+**Check results received (d2793eb):** npm install ok, typecheck clean, 73 engine tests and 455 web tests passing, build clean. This session has not been checked.
+
+**Files written:**
+
+- `scripts/house-rules.mjs`: Node script, no dependencies. Walks from the directory it is started in, over `apps`, `packages`, `fixtures`, `docs`, `.kiro` and `scripts` plus `README.md`, skipping `node_modules`, `dist`, `coverage` and `.git`. A file with a NUL byte in its first 8000 bytes counts as binary and is skipped. Rule one (em dash) applies to every text file. Rule two (space, two hyphens, space) applies to `.md`, `.ts`, `.tsx`, `.css`, `.mjs` and `.json`. The em dash is written as the escape `\u2014` and the pattern as `" -{2} "`, so the script does not contain either sequence. Each hit prints `path:line: rule` to stderr and the script exits 2. With no hits it prints the number of files checked to stdout and exits 0. Every run appends one line to `graveyard-drill-hook.log` in `os.tmpdir()`: ISO time, `event=`, `tool=`, `files=`, `hits=`. The event and tool names come from `hook_event_name` and `tool_name` in a JSON event on stdin, and are `none` otherwise. Stdin is read for at most 500 ms, and not at all on a terminal.
+- `.kiro/hooks/house-rules.json`: version `v1`, one hook, name `house-rules-after-write`, trigger `PostToolUse`, matcher `write`, action type `command` with `node scripts/house-rules.mjs`, timeout 30, enabled true.
+- `package.json`: script `rules`.
+- `.kiro/steering/tech.md`: new section House rules hook.
+- `docs/kiro-log.md`: this entry.
+
+**Schema, checked against kiro.dev/docs/hooks on 2026-12-02:** every field in the prompt matches the page: `version`, `hooks`, `name`, `trigger`, `matcher`, `action.type`, `action.command`, `timeout` (seconds, on the hook, not in `action`) and `enabled`. No field was renamed. For PostToolUse the page says the matcher is a tool selector (tool ID, category tag, or a regex against the tool ID). I used `write` as given. The page excerpt I read did not list the category tags, so I did not confirm that `write` is one.
+
+**Not verified:** the hook has not fired yet. It did not exist when this session started, so none of the writes in this session went through it. The script was not run and not syntax checked, and its exit code 2 and stderr output have not been seen by Kiro. I did not scan the existing tree, so I do not know whether it already holds a hit. If the first run reports hits in files this session did not touch, those are real and are to be fixed in those files. No check passes or fails on the strength of this entry. The first line in `graveyard-drill-hook.log` in the temp directory after the next write is the evidence that the hook fires.
+
+**Checks and hook evidence (by hand, 2026-12-02, 10:57 AM):** node scripts/house-rules.mjs: 115 files checked, no hits. npm run typecheck clean. The Stop hook fired at the end of both sessions on 2026-12-02 (10:04 AM and 10:52 AM): docs/hook-runs.jsonl has one line for each, both pass, 73 engine tests and 455 web tests. The house rules hook fired three times inside the second session, after writes made once the hook file existed (PostToolUse, tool str_replace, 115 files, 0 hits), recorded in graveyard-drill-hook.log in the temp directory. The build was not run for these two sessions because no application code changed.

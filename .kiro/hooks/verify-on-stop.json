@@ -1,0 +1,12 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "verify-on-stop",
+      "description": "Runs npm run typecheck and npm test when the agent stops. A failure is returned to the agent as a block, at most twice per session. Record: docs/hook-runs.jsonl.",
+      "trigger": "Stop",
+      "action": { "type": "command", "command": "node tools/verify-on-stop.mjs" },
+      "timeout": 1300
+    }
+  ]
+}
