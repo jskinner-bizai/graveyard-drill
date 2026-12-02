@@ -19,7 +19,8 @@
 // zero to three columns from the content column. Its closer may be indented up to the
 // content column plus three. It also ends without a closer at a line that is not blank
 // and starts left of the content column; that line is outside the fence and is read
-// normally. Pure, no DOM.
+// normally, at the top level, so a fence delimiter on it opens a new fence. That test
+// comes before the test for a closer: such a line is never the closer (V4). Pure, no DOM.
 
 interface Fence {
   char: string;
@@ -57,6 +58,13 @@ function isBlank(line: string): boolean {
   return /^[ \t]*$/.test(line);
 }
 
+// A heading whose title is empty after trimming is not a step (engine US-1.9, V7), so it
+// does not end a list item either.
+function isStepHeading(line: string): boolean {
+  const m = STEP_HEADING_RE.exec(line);
+  return m !== null && (m[1] ?? "").trim().length > 0;
+}
+
 function fenceIn(text: string): { char: string; length: number } | null {
   const m = /^(?:(`{3,})[^`]*$|(~{3,}))/.exec(text);
   const fence = m?.[1] ?? m?.[2];
@@ -84,7 +92,7 @@ function readOutside(line: string, lineNumber: number, listContent: number | nul
   const indent = indentOf(line);
   let content = listContent;
   if (content !== null && !blank && indent.cols < content) content = null;
-  if (STEP_HEADING_RE.test(line)) return { open: null, listContent: null };
+  if (isStepHeading(line)) return { open: null, listContent: null };
 
   const marker = LIST_MARKER_RE.exec(line);
   if (marker !== null) {
@@ -128,20 +136,23 @@ function scan(lines: readonly string[]): FenceScan {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? "";
     if (open !== null) {
-      if (closes(line, open)) {
-        owners.push(open.line);
-        open = null;
-        continue;
-      }
+      // A line that is not blank and starts left of the content column of the list item
+      // the fence is bound to ends the list item and its fence first, before the line is
+      // tested as a closer (V4). It is then read below at the top level, where a fence
+      // delimiter opens a new fence.
       const bound = open.listContent;
-      if (bound === null || isBlank(line) || indentOf(line).cols >= bound) {
+      if (bound !== null && !isBlank(line) && indentOf(line).cols < bound) {
+        open = null;
+        listContent = null;
+      } else {
+        if (closes(line, open)) {
+          owners.push(open.line);
+          open = null;
+          continue;
+        }
         owners.push(open.line);
         continue;
       }
-      // A line left of the content column ends the list item and its fence. It is read
-      // below as if no fence were open.
-      open = null;
-      listContent = null;
     }
     const result = readOutside(line, i + 1, listContent);
     open = result.open;

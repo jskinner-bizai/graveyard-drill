@@ -270,7 +270,13 @@ describe("R11: names such as __proto__ work as toggle keys", () => {
       expect(getToggle(s.scenarioResources, name)).toBe(true);
       expect(selectCurrentScenario(s).availableResources).toEqual([name]);
 
-      s = dispatch(s, { type: "REMOVE_DEPENDENCY", stepId: "step-1", dep: { name: "other", kind: "resource" } });
+      // Changed in T-W27 (V2): the dependency actions work only on the review stage, so the
+      // user goes back to review before removing a requirement.
+      s = dispatch(
+        s,
+        { type: "RETURN_TO_REVIEW" },
+        { type: "REMOVE_DEPENDENCY", stepId: "step-1", dep: { name: "other", kind: "resource" } }
+      );
       expect(getToggle(s.scenarioResources, name)).toBe(true);
       expect(selectCurrentScenario(s).availableResources).toEqual([name]);
 

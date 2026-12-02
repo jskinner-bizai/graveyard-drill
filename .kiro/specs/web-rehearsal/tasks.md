@@ -1068,6 +1068,49 @@ rule (US-W2.2b), then the cases behind it. Spec text first (`requirements.md`,
 
 ---
 
+## T-W27 Fifth outside review, 2026-12-02: the reducer holds the invariant itself
+
+**Refs:** US-W1.10, US-W2.2a, US-W2.2b, US-W3.9; engine T-17
+**Goal:** close the two sequences of the review of adb76d7..e919b2d that only work by
+dispatching straight at the reducer, the fence layout that got the wrong note, and four
+small items. One rule for each of the two reducer findings. Spec text first
+(`requirements.md`, `design.md`), then code, then tests that fail on the old code.
+Tests are in `apps/web/tests/fifthReview.test.ts`, `fifthReview.test.tsx` and
+`modelProperty.test.ts`.
+
+- [x] V1 (P1-1): `SessionState.parsedText` keeps the text that was parsed. The review
+  screen, its notes, the title, the seed and the history entry read it
+  (`selectParsedText`). `RETURN_TO_REVIEW` with a differing editor text does what
+  `SUBMIT_IMPORT` does. `ADVANCE_TO_SCENARIO`, `RUN_REHEARSAL` and `REPLAY` change
+  nothing while the two texts differ. `types.ts`, `reducer.ts`, `selectors.ts`,
+  `ReviewStage.tsx`. US-W1.10. Test: the review sequence through the reducer, and a
+  rendered review screen with a different editor text.
+- [x] V2 (P1-2): the precondition table in `design.md` and US-W3.9. The reducer
+  follows it. A run uses all steps (`selectAllSteps`). `ScenarioStage.tsx` disables
+  Run rehearsal until every step is reviewed. Test: the review sequence for
+  `RUN_REHEARSAL` and for `REPLAY`, and one test per row of the table.
+- [x] V3: `modelProperty.test.ts`, a model based property test over action sequences of
+  every type for V1, V2 and the tick rules, with a small separate model function in
+  the file.
+- [x] V4 (P2-1): `fences.ts` tests the list bound before the closing fence. US-W2.2a.
+  The engine side is T-17. Test: the review document, in the fence helper, the notes
+  and the run that blocks on `gate`.
+- [x] V5 (P3-1): `REVIEW_BEFORE_FIRST_STEP_REQUIRED` in `copy.ts` says to write the
+  declaration under the step that needs it with no list or quote marker. US-W2.2b.
+  Test: the note text, and following it gives no note.
+- [x] V6 (P3-2): `REVIEW_UNCLOSED_FENCE` in `copy.ts` speaks of the lines after the
+  opening line. US-W2.2a. Test: the note text, and the opening line as a step.
+- [x] V7 (P3-3, web side): the heading with an empty title is not a step, so the
+  Required line after it gets the before the first step note. Engine side is T-17.
+  Test: the review document through the notes.
+- [x] V8 (P3-4, spec only): the extractor algorithm in `design.md` (step 2 and step 7)
+  uses the horizontal white space class of US-W2.2. No code change.
+- [x] Tests updated because they pinned changed behaviour are listed in the log entry.
+- [x] Add an entry to `docs/kiro-log.md` for this session.
+- [ ] Verify: `npm run typecheck`, `npm test` and `npm run build` pass at the root.
+
+---
+
 ## Completion checklist
 
 All tasks done when:

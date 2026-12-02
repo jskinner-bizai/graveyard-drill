@@ -41,11 +41,14 @@ describe("U2: the three review documents keep Release as a step", () => {
 });
 
 describe("U2: the rules behind the review documents", () => {
-  it("a hyphen and a tab: a closer may have up to seven spaces, not eight", () => {
-    // When the indented line closes the block, the bare tildes after it open a new
-    // fence that hides After. When it does not close, the bare tildes close the block.
+  // Corrected in T-17 (V4). The test used to expect the eight space case to end with the
+  // bare tildes as the closer. A line left of the content column now ends the list item
+  // and its fence before it is tested as a closer, so the bare tildes open a new fence in
+  // both cases and After is hidden in both. The seven and eight space lines are told
+  // apart by the fence scanners in the web tests (fencedLineFlags).
+  it("a hyphen and a tab: the bare tildes after the block open a fence of their own", () => {
     expect(titles(lines("-\t~~~", "    x", " ".repeat(7) + "~~~", "~~~", "## After"))).toEqual(["~~~"]);
-    expect(titles(lines("-\t~~~", "    x", " ".repeat(8) + "~~~", "~~~", "## After"))).toEqual(["~~~", "After"]);
+    expect(titles(lines("-\t~~~", "    x", " ".repeat(8) + "~~~", "~~~", "## After"))).toEqual(["~~~"]);
   });
 
   it("a space and a tab after the hyphen also run to column four", () => {

@@ -338,11 +338,17 @@ describe("PW-3 History revision binding", () => {
       fc.property(
         fc.array(fc.string({ minLength: 1, maxLength: 100 }), { minLength: 1, maxLength: 3 }),
         (texts) => {
+          // Changed in T-W27 (V2): each action works only on its own stage, so every text
+          // is led through the stages the way a user does: back to the import screen,
+          // Review steps, Accept all proposed, Start scenario, Run rehearsal. The text
+          // starts with a heading so that it always has a step and the run is made.
           let state = initialState;
           for (const text of texts) {
-            state = reduce(state, { type: "SET_RAW_TEXT", text });
+            state = reduce(state, { type: "RETURN_TO_IMPORT" });
+            state = reduce(state, { type: "SET_RAW_TEXT", text: "## Step\n" + text });
             state = reduce(state, { type: "SUBMIT_IMPORT" });
             state = reduce(state, { type: "ACCEPT_ALL_PROPOSALS" });
+            state = reduce(state, { type: "ADVANCE_TO_SCENARIO" });
             state = reduce(state, { type: "RUN_REHEARSAL" });
           }
           for (const entry of state.history) {

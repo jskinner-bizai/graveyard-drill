@@ -207,7 +207,9 @@ describe("Two RUN_REHEARSAL calls produce two history entries", () => {
     const firstEntry = s1.history[0];
     expect(firstEntry).toBeDefined();
 
-    const s2 = reduce(s1, { type: "RUN_REHEARSAL" });
+    // Changed in T-W27 (V2): RUN_REHEARSAL works only on the scenario stage, so the second
+    // run is made the way a user makes it: Edit dependencies, Start scenario, Run rehearsal.
+    const s2 = dispatch(s1, { type: "RETURN_TO_REVIEW" }, { type: "ADVANCE_TO_SCENARIO" }, { type: "RUN_REHEARSAL" });
     expect(s2.history).toHaveLength(2);
     expect(s2.history[1]?.runNumber).toBe(2);
 
@@ -516,8 +518,11 @@ describe("SUBMIT_IMPORT keeps reviewedSteps on same revision", () => {
       { type: "SUBMIT_IMPORT" },
       { type: "ACCEPT_ALL_PROPOSALS" }
     );
+    // Changed in T-W27 (V2): SUBMIT_IMPORT works only on the import stage, so the user
+    // goes back to the import screen before the other text is submitted.
     const s2 = dispatch(
       s1,
+      { type: "RETURN_TO_IMPORT" },
       { type: "SET_RAW_TEXT", text: dbFailoverRaw },
       { type: "SUBMIT_IMPORT" }
     );

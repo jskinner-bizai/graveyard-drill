@@ -71,6 +71,16 @@ viewed run, not the revision id of the latest parse.
 space inside a fence is code and SHALL NOT become the title. When there is no such
 heading the title is "Untitled runbook".
 
+**US-W1.10** The steps in the session state always belong to the text they were parsed
+from. The state keeps that text (the parsed text) next to the parsed result. The review
+screen and its notes, the history entry of a run (its stored text) and the report use
+the parsed text, never a newer text in the editor. `RETURN_TO_REVIEW`, when the text in
+the editor differs from the parsed text, does what `SUBMIT_IMPORT` does: it parses the
+editor text, so the steps, the proposals and the notes are those of the editor text.
+`ADVANCE_TO_SCENARIO`, `RUN_REHEARSAL` and `REPLAY` change nothing while the two texts
+differ. No history entry holds a text that does not parse to its own revision id. The
+reducer holds this by itself, whichever buttons the screens show.
+
 ---
 
 ### US-W2 Review proposed steps and dependencies
@@ -136,7 +146,11 @@ the next tab stop of four columns, so a hyphen, a tab and three tildes has its c
 at column four and its closer may be indented up to seven spaces. A fence that opened
 inside a list item ends without a closer when a line that is not blank starts left of
 the content column of that list item: that line is outside the fence and is read
-normally, so a heading there is a step and a Required line there is read. A fence can
+normally, so a heading there is a step and a Required line there is read. That test
+comes before the test for a closing fence: such a line is never the closer of that
+fence, even when it is made of the fence characters. The list item and its fence end
+first, and only then is the line read, at the top level, where a fence delimiter opens
+a new fence. A fence can
 also open on a continuation line of a top level list item, indented from the content
 column of the item by up to three spaces, as in a hyphen, a space and the word Example,
 then a line of four spaces and three tildes. It closes by the same rules as a fence
@@ -151,9 +165,11 @@ fence may have backticks after the tildes. A `Required:` line inside a fence is 
 not a proposal.
 
 If a fence is still open at the last line of the document, the review screen SHALL say
-so in plain text above the step list: which line opened it, and that everything from
-that line to the end was read as code, so steps and `Required:` lines there were not
-read. A pure function in `apps/web/src/fences.ts` (`unclosedFenceLine`) returns the
+so in plain text above the step list: the fence opened on line N was never closed, so
+the lines after it to the end were read as code and steps and `Required:` lines in
+them were not read. The opening line itself is not described as code, because it can
+be a list item that is a step (a hyphen, a space and three tildes). A pure function in
+`apps/web/src/fences.ts` (`unclosedFenceLine`) returns the
 opening line number or null. This is the safety net for any case of fence reading that
 has not been found yet, so the text never vanishes without a word.
 
@@ -180,7 +196,10 @@ after a marker, not valid. One pure function in `apps/web/src/extractor`
 with line number and reason. Notes of the reasons not valid and marker belong to a step
 and show on that step card. Notes for lines before the first step and the fence notes show
 above the step list, next to the unclosed fence note, and they show also when no step was
-found. The notes are computed once per document and step list, not on every render. A
+found. The note for a line before the first step tells the reader to write the
+declaration under the step that needs it, with no list or quote marker in front, so
+that following the note never leads to the marker note. The notes are computed once per
+document and step list, not on every render. A
 document read as a whole never gives a Required line both a proposal and a note. The two
 fixtures give no note at all.
 
@@ -322,6 +341,16 @@ The invariant behind this: a run may end in "All steps completed" only if every
 confirmed requirement of the current revision was ticked by the user, or came from the
 sample scenario of an unchanged fixture, and was visible as ticked on the scenario
 screen.
+
+**US-W3.9** Every action has a precondition, and the reducer returns the state
+unchanged (the same object) when it does not hold. The table is in `design.md`. The
+preconditions match what the screens already allow: `ADVANCE_TO_SCENARIO` only from the
+review stage and only when every step is reviewed, the condition that enables "Start
+scenario"; `RUN_REHEARSAL` only on the scenario stage with every step reviewed;
+`REPLAY` only on a result stage with every step reviewed; the dependency actions only
+on the review stage; `SUBMIT_IMPORT` only on the import stage. A run is always made
+from all steps of the revision, never from a filtered subset, so a step that is not
+reviewed cannot drop out of a run and leave its requirement unchecked.
 
 **US-W3.8** `TOGGLE_RESOURCE` and `TOGGLE_ASSUMPTION` SHALL change nothing unless the
 stage is the scenario stage and the name with that kind is a confirmed dependency of a

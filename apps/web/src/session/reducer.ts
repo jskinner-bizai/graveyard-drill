@@ -13,7 +13,14 @@ import {
 import type { Action, HistoryEntry, ReviewedStep, SessionState } from "./types.js";
 import { getToggle, mapFromNames, pruneToNames, withToggle, withToggles } from "./toggles.js";
 import type { ToggleMap } from "./toggles.js";
-import { selectCurrentScenario, selectCurrentSteps, selectOpenProposals, selectRunbookTitle } from "./selectors.js";
+import {
+  selectAllReviewed,
+  selectAllSteps,
+  selectCurrentScenario,
+  selectOpenProposals,
+  selectParsedText,
+  selectRunbookTitle,
+} from "./selectors.js";
 
 export const initialState: SessionState = {
   stage: "import",
@@ -105,7 +112,9 @@ function buildHistoryEntry(
   };
   return {
     runNumber: state.history.length + 1,
-    rawText: state.rawText,
+    // The text the steps were parsed from, so the stored text parses to its own
+    // revision id whatever the editor holds (US-W1.10).
+    rawText: selectParsedText(state),
     revisionId,
     steps,
     scenario,
@@ -126,9 +135,10 @@ function sampleScenarioFor(rawText: string): Scenario | null {
 // session: its name, and a tick for each of its names that is a confirmed dependency.
 // The revision id is remembered, so a tick the user removed afterwards is not put back.
 function seedSampleScenario(state: SessionState): SessionState {
-  const sample = sampleScenarioFor(state.rawText);
+  const text = selectParsedText(state);
+  const sample = sampleScenarioFor(text);
   if (sample === null || state.parsed === null) return state;
-  const revisionId = parseRunbook(state.rawText).revisionId;
+  const revisionId = parseRunbook(text).revisionId;
   // The review must be of this very text.
   if (revisionId !== state.parsed.revisionId) return state;
   const seeded = state.seededRevisionIds ?? [];
@@ -154,11 +164,12 @@ function seedSampleScenario(state: SessionState): SessionState {
 
 // Run the engine on the current confirmed steps. Ticks that are not confirmed
 // dependencies are dropped first, so the scenario that is run and stored lists only
-// names that are confirmed and ticked.
+// names that are confirmed and ticked. The run is made from all steps of the revision
+// (US-W3.9). The caller has checked canRun, so every step is reviewed.
 function runNow(state: SessionState): SessionState {
   if (state.parsed === null) return state;
   const pruned = pruneToggles(state);
-  const steps = selectCurrentSteps(pruned);
+  const steps = selectAllSteps(pruned);
   const scenario = selectCurrentScenario(pruned);
   const trace = runRehearsal(steps, scenario, state.parsed.revisionId);
   const entry = buildHistoryEntry(pruned, steps, scenario, trace);
@@ -171,6 +182,53 @@ function runNow(state: SessionState): SessionState {
     currentMeta: entry.meta,
     history,
     viewingRun: null,
+  };
+}
+
+// The three conditions every run starts from (US-W3.9): a parse exists, every step of it
+// is reviewed, and the editor text is the text that was parsed. The review button states
+// the same, but the reducer holds it by itself.
+function canRun(state: SessionState): boolean {
+  return state.parsed !== null && selectAllReviewed(state) && selectParsedText(state) === state.rawText;
+}
+
+// Parse the editor text and start a review of it. This is SUBMIT_IMPORT without the
+// stage check, so that RETURN_TO_REVIEW can do the same when the editor text is not the
+// parsed text (US-W1.10). A blank text changes nothing.
+function parseEditorText(state: SessionState): SessionState {
+  if (state.rawText.trim().length === 0) {
+    return state;
+  }
+  const parsed = parseRunbook(state.rawText);
+
+  // If the text has not changed since the last parse, keep the existing reviewedSteps.
+  let reviewedSteps: ReviewedStep[];
+  if (
+    state.parsed !== null &&
+    selectParsedText(state) === state.rawText &&
+    state.parsed.revisionId === parsed.revisionId &&
+    state.reviewedSteps.length > 0
+  ) {
+    reviewedSteps = state.reviewedSteps;
+  } else {
+    reviewedSteps = parsed.steps.map(buildReviewedStep);
+  }
+
+  // Collect dep names from both proposals and confirmed for toggle map seeding.
+  const allResourceNames = collectNamesFromProposalsAndConfirmed(reviewedSteps, "resource");
+  const allAssumptionNames = collectNamesFromProposalsAndConfirmed(reviewedSteps, "assumption");
+
+  const scenarioResources = mergeToggleMap(state.scenarioResources, allResourceNames);
+  const scenarioAssumptions = mergeToggleMap(state.scenarioAssumptions, allAssumptionNames);
+
+  return {
+    ...state,
+    stage: "review",
+    parsed,
+    parsedText: state.rawText,
+    reviewedSteps,
+    scenarioResources,
+    scenarioAssumptions,
   };
 }
 
@@ -190,41 +248,13 @@ export function reduce(state: SessionState, action: Action): SessionState {
     }
 
     case "SUBMIT_IMPORT": {
-      if (state.rawText.trim().length === 0) {
-        return state;
-      }
-      const parsed = parseRunbook(state.rawText);
-
-      // If the revision id has not changed, keep the existing reviewedSteps.
-      let reviewedSteps: ReviewedStep[];
-      if (
-        state.parsed !== null &&
-        state.parsed.revisionId === parsed.revisionId &&
-        state.reviewedSteps.length > 0
-      ) {
-        reviewedSteps = state.reviewedSteps;
-      } else {
-        reviewedSteps = parsed.steps.map(buildReviewedStep);
-      }
-
-      // Collect dep names from both proposals and confirmed for toggle map seeding.
-      const allResourceNames = collectNamesFromProposalsAndConfirmed(reviewedSteps, "resource");
-      const allAssumptionNames = collectNamesFromProposalsAndConfirmed(reviewedSteps, "assumption");
-
-      const scenarioResources = mergeToggleMap(state.scenarioResources, allResourceNames);
-      const scenarioAssumptions = mergeToggleMap(state.scenarioAssumptions, allAssumptionNames);
-
-      return {
-        ...state,
-        stage: "review",
-        parsed,
-        reviewedSteps,
-        scenarioResources,
-        scenarioAssumptions,
-      };
+      // Only on the import stage (US-W3.9).
+      if (state.stage !== "import") return state;
+      return parseEditorText(state);
     }
 
     case "ACCEPT_DEPENDENCY": {
+      if (state.stage !== "review") return state;
       const reviewedSteps = state.reviewedSteps.map((rs) => {
         if (rs.parsed.id !== action.stepId) return rs;
         // Check if already in confirmed
@@ -249,6 +279,7 @@ export function reduce(state: SessionState, action: Action): SessionState {
     }
 
     case "REMOVE_DEPENDENCY": {
+      if (state.stage !== "review") return state;
       const reviewedSteps = state.reviewedSteps.map((rs) => {
         if (rs.parsed.id !== action.stepId) return rs;
         if (!rs.confirmed.some((d) => sameDep(d, action.dep))) return rs;
@@ -268,6 +299,7 @@ export function reduce(state: SessionState, action: Action): SessionState {
     }
 
     case "RENAME_DEPENDENCY": {
+      if (state.stage !== "review") return state;
       // The name is trimmed where it enters. An empty name changes nothing.
       const newName = action.newDep.name.trim();
       if (newName.length === 0) return state;
@@ -304,6 +336,7 @@ export function reduce(state: SessionState, action: Action): SessionState {
     }
 
     case "ADD_DEPENDENCY": {
+      if (state.stage !== "review") return state;
       // The name is trimmed where it enters. An empty name adds nothing.
       const name = action.dep.name.trim();
       if (name.length === 0) return state;
@@ -316,6 +349,7 @@ export function reduce(state: SessionState, action: Action): SessionState {
     }
 
     case "MARK_STEP_REVIEWED": {
+      if (state.stage !== "review") return state;
       const reviewedSteps = state.reviewedSteps.map((rs) => {
         if (rs.parsed.id !== action.stepId) return rs;
         return { ...rs, reviewed: true };
@@ -324,6 +358,7 @@ export function reduce(state: SessionState, action: Action): SessionState {
     }
 
     case "ACCEPT_ALL_PROPOSALS": {
+      if (state.stage !== "review") return state;
       const reviewedSteps = state.reviewedSteps.map((rs): ReviewedStep => {
         // Only open proposals are accepted. A proposal the user discarded stays out.
         const merged = [...rs.confirmed];
@@ -339,12 +374,16 @@ export function reduce(state: SessionState, action: Action): SessionState {
     }
 
     case "ADVANCE_TO_SCENARIO": {
+      // Only from the review stage, and only when every step is reviewed and the editor
+      // text is the parsed text: the condition that enables the button (US-W3.9).
+      if (state.stage !== "review" || !canRun(state)) return state;
       // The sample scenario of an unchanged fixture is applied once per revision, then
       // every tick that is not a confirmed dependency is dropped (US-W3.4, US-W3.7).
       return { ...pruneToggles(seedSampleScenario(state)), stage: "scenario" };
     }
 
     case "SET_SCENARIO_NAME": {
+      if (state.stage !== "scenario") return state;
       return { ...state, scenarioName: action.name };
     }
 
@@ -373,10 +412,15 @@ export function reduce(state: SessionState, action: Action): SessionState {
     }
 
     case "RUN_REHEARSAL": {
+      // Only on the scenario stage with every step reviewed (US-W3.9).
+      if (state.stage !== "scenario" || !canRun(state)) return state;
       return runNow(state);
     }
 
     case "REPLAY": {
+      // Only on a result stage with every step reviewed (US-W3.9).
+      const onResult = state.stage === "rehearsal" || state.stage === "dead-step" || state.stage === "history";
+      if (!onResult || !canRun(state)) return state;
       return runNow(state);
     }
 
@@ -402,6 +446,13 @@ export function reduce(state: SessionState, action: Action): SessionState {
     }
 
     case "RETURN_TO_REVIEW": {
+      // When the editor text is not the text that was parsed, this does what
+      // SUBMIT_IMPORT does, so the review is of the editor text (US-W1.10). A blank
+      // text changes nothing.
+      if (state.parsed !== null && selectParsedText(state) !== state.rawText) {
+        const submitted = parseEditorText(state);
+        return submitted === state ? state : { ...submitted, viewingRun: null };
+      }
       return {
         ...state,
         stage: "review",

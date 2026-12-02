@@ -138,7 +138,8 @@ interface HistoryEntry {
 interface SessionState {
   stage: Stage;
   rawText: string;                   // current runbook text in the editor
-  parsed: ParsedRunbook | null;      // result of parseRunbook(rawText)
+  parsed: ParsedRunbook | null;      // result of parseRunbook(parsedText)
+  parsedText?: string;               // the text that was parsed; absent means rawText (V1)
   reviewedSteps: ReviewedStep[];     // parallel to parsed.steps
   scenarioName: string;
   scenarioResources: Record<string, boolean>;   // name -> toggled; persists across stage returns
@@ -226,6 +227,49 @@ lets the user return to import, make no changes, and submit again without losing
 
 `RETURN_TO_IMPORT` and `RETURN_TO_REVIEW` both set `viewingRun` back to `null`.
 
+### The parsed text and the action preconditions (fifth outside review, V1 and V2)
+
+The reducer holds the invariant by itself, without leaning on which buttons the screens
+show.
+
+**Rule one: the steps in the state belong to the text they were parsed from.**
+`SessionState.parsedText` keeps the text that `parseRunbook` read, next to `parsed` and
+`reviewedSteps`. `SUBMIT_IMPORT` sets it to the editor text. `selectParsedText(state)`
+returns it, and falls back to `rawText` for a state that has no parse or was built
+without the field. The review screen (the numbered text, the unclosed fence note and
+`requiredLineNotes`), the title in `ReportMetadata`, `seedSampleScenario` and the
+`rawText` of a history entry all read the parsed text, never `rawText`. Only the import
+screen shows the editor text. `RETURN_TO_REVIEW`, when a parse exists and `rawText` is
+not the parsed text, does what `SUBMIT_IMPORT` does (a blank text changes nothing), so
+the review screen shows steps and proposals of the editor text. `ADVANCE_TO_SCENARIO`,
+`RUN_REHEARSAL` and `REPLAY` change nothing while the two texts differ.
+
+**Rule two: every action has a precondition, and the reducer returns the same state
+object when it does not hold.**
+
+| Action | Stages it is allowed in | What else must hold |
+|--------|-------------------------|---------------------|
+| `SET_RAW_TEXT` | any | nothing |
+| `LOAD_FIXTURE` | any | nothing |
+| `SUBMIT_IMPORT` | import | the text is not blank |
+| `ACCEPT_DEPENDENCY`, `REMOVE_DEPENDENCY`, `RENAME_DEPENDENCY`, `ADD_DEPENDENCY` | review | the step exists, and the existing rules for each |
+| `MARK_STEP_REVIEWED`, `ACCEPT_ALL_PROPOSALS` | review | nothing |
+| `ADVANCE_TO_SCENARIO` | review | a parse exists, there is at least one step and every step is reviewed (the condition that enables "Start scenario"), and `rawText` is the parsed text |
+| `SET_SCENARIO_NAME` | scenario | nothing |
+| `TOGGLE_RESOURCE`, `TOGGLE_ASSUMPTION` | scenario | the name with that kind is confirmed on a reviewed step (US-W3.8) |
+| `RUN_REHEARSAL` | scenario | a parse exists, every step is reviewed, and `rawText` is the parsed text |
+| `REPLAY` | rehearsal, dead-step, history | the same three conditions as `RUN_REHEARSAL` |
+| `SELECT_HISTORY_ENTRY` | any | the run number is in the history |
+| `RETURN_TO_IMPORT` | any | nothing |
+| `RETURN_TO_REVIEW` | any | with a parse and a differing editor text: as `SUBMIT_IMPORT` |
+
+A run is made from all steps of the revision (`selectAllSteps`), never from the filtered
+`selectCurrentSteps`. With every step reviewed the two are equal, so the filter cannot
+drop a step whose requirement was not ticked. Each dispatch in `apps/web/src` matches
+the table: Start scenario is disabled until every step is reviewed, Run rehearsal is
+disabled until every step is reviewed, and Replay and Edit dependencies exist only on
+result screens.
+
 `ACCEPT_ALL_PROPOSALS` accepts every open proposal in every `ReviewedStep` (a proposal
 that is neither confirmed nor discarded, see `selectOpenProposals`), adds each to
 `confirmed`, and sets `reviewed: true` on every step. A proposal the user discarded
@@ -280,6 +324,8 @@ selectUnreviewedCount(state): number      // number of steps not yet reviewed
 selectDependencyNames(state): { resources: string[]; assumptions: string[] }
 selectCurrentScenario(state): Scenario
 selectCurrentSteps(state): Step[]         // all reviewed steps as Step[]
+selectAllSteps(state): Step[]             // every step of the revision as Step[]; what a run uses
+selectParsedText(state): string           // the text that was parsed, else rawText
 selectCurrentTrace(state): Trace | null
 selectHistory(state): HistoryEntry[]      // newest first
 selectViewedEntry(state): HistoryEntry | null  // entry for viewingRun, or latest, or null
@@ -336,9 +382,11 @@ Algorithm:
    `step.sourceLines.startLine`; add the offset when recording `sourceLine`. Lines that
    `fencedLineFlags` marks are skipped.
 2. A line is a declaration candidate when it matches
-   `^[ \t]*Required:` followed by at least one horizontal white space character
-   (space, tab, no-break space and the other Unicode space separators), case
-   insensitive. The rest of the line is the declaration text.
+   `^H*Required:` followed by at least one horizontal white space character H, case
+   insensitive. H is the horizontal white space class of US-W2.2: space, tab, no-break
+   space (U+00A0) and the other Unicode space separators (U+1680, U+2000 to U+200A,
+   U+202F, U+205F, U+3000). The indentation before the word is H too, so a pasted
+   no-break space is indentation. The rest of the line is the declaration text.
 3. The declaration text is read as a whole, left to right, never with a global search:
    one or more items, each `` `name` `` then optional horizontal white space then
    `(resource)` or `(assumption)`, separated by commas with optional white space, and
@@ -352,7 +400,7 @@ Algorithm:
 6. Return proposals in document order. Identical declarations on different lines stay
    two proposals, one per line, so "Accept" can carry the line of the clicked row.
 7. `findMalformedRequiredLines` returns the lines that start with `Required:` (after
-   optional spaces or tabs) outside a fence and fail step 3. `findMarkedRequiredLines`
+   optional horizontal white space, the class H of step 2) outside a fence and fail step 3. `findMarkedRequiredLines`
    returns the lines where `Required:` comes after a list marker or a quote marker.
    They are not declarations. `StepCard` shows a note for each, in line order.
 

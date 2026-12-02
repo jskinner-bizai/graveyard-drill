@@ -37,12 +37,21 @@ export function selectConfirmedLine(rs: ReviewedStep, dep: Dependency): number |
 }
 
 /**
+ * The text the parsed steps were made from (US-W1.10). The review screen, its notes, the
+ * title and the history entry read this, never a newer text in the editor. A state with
+ * no parse, or built without the field, has no other text than rawText.
+ */
+export function selectParsedText(state: SessionState): string {
+  return state.parsedText ?? state.rawText;
+}
+
+/**
  * Derive the runbook title from the first level-one heading that is outside a fenced
- * code block. Falls back to "Untitled runbook" when none is found.
- * Pure: reads only state.rawText.
+ * code block of the parsed text. Falls back to "Untitled runbook" when none is found.
+ * Pure: reads only the parsed text.
  */
 export function selectRunbookTitle(state: SessionState): string {
-  const lines = state.rawText.split("\n");
+  const lines = selectParsedText(state).split("\n");
   const fenced = fencedLineFlags(lines);
   for (let i = 0; i < lines.length; i++) {
     if (fenced[i] === true) continue;
@@ -156,6 +165,20 @@ export function selectCurrentSteps(state: SessionState): Step[] {
       sourceLines: rs.parsed.sourceLines,
       requiredDependencies: rs.confirmed,
     }));
+}
+
+/**
+ * Every step of the revision as a Step, reviewed or not. A run is made from this, never
+ * from a filtered subset (US-W3.9), so a step cannot drop out of a run and leave its
+ * requirement unchecked. The reducer lets a run happen only when every step is reviewed.
+ */
+export function selectAllSteps(state: SessionState): Step[] {
+  return state.reviewedSteps.map((rs) => ({
+    id: rs.parsed.id,
+    title: rs.parsed.title,
+    sourceLines: rs.parsed.sourceLines,
+    requiredDependencies: rs.confirmed,
+  }));
 }
 
 export function selectCurrentTrace(state: SessionState): Trace | null {

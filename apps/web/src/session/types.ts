@@ -60,6 +60,13 @@ export interface SessionState {
   stage: Stage;
   rawText: string;
   parsed: ParsedRunbook | null;
+  /**
+   * The text that `parsed` and `reviewedSteps` were made from. The steps in the state
+   * always belong to this text, so the review screen, its notes, the title and a history
+   * entry read it and never a newer text in the editor (V1, US-W1.10). Absent means the
+   * same as `rawText` (a state with no parse, or built by hand without it).
+   */
+  parsedText?: string;
   reviewedSteps: ReviewedStep[];
   scenarioName: string;
   scenarioResources: Record<string, boolean>;

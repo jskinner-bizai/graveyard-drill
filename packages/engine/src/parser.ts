@@ -24,7 +24,10 @@
 // directly after the marker (that line is still a step) or on a continuation line indented
 // zero to three columns from the content column. Its closer may be indented up to the
 // content column plus three, and it ends without a closer at a line that is not blank and
-// starts left of the content column. That line is read normally.
+// starts left of the content column. That line is read normally, at the top level: this
+// test comes before the test for a closing fence, so such a line is never the closer of
+// that fence, and a fence delimiter on it opens a new fence. A heading whose title is
+// empty after trimming is not a step boundary.
 // The same rule is in apps/web/src/fences.ts. Keep the two in step.
 
 import { computeRevisionIdSync } from "./hash.js";
@@ -85,6 +88,18 @@ function fenceIn(text: string): { char: string; length: number } | null {
 }
 
 /**
+ * The title of a step heading, trimmed, or null when the line is not a step heading. A
+ * heading whose title is empty after trimming (two hashes and then only white space) is
+ * not a step boundary and not a heading for the list item reset (US-1.9, V7).
+ */
+function headingTitle(line: string): string | null {
+  const heading = HEADING_RE.exec(line);
+  if (heading === null) return null;
+  const title = heading[1]?.trim() ?? "";
+  return title.length > 0 ? title : null;
+}
+
+/**
  * Reads one line that is not inside a fence. Returns the fence it opens (or null) and
  * the content column of the list item after it (or null).
  */
@@ -93,7 +108,7 @@ function readOutside(line: string, listContent: number | null): { open: Fence | 
   const indent = indentOf(line);
   let content = listContent;
   if (content !== null && !blank && indent.cols < content) content = null;
-  if (HEADING_RE.test(line)) return { open: null, listContent: null };
+  if (headingTitle(line) !== null) return { open: null, listContent: null };
 
   const marker = LIST_MARKER_RE.exec(line);
   if (marker !== null) {
@@ -138,8 +153,8 @@ function isFenceClose(line: string, fence: Fence): boolean {
  * Extracts and returns the title if it does, or null otherwise.
  */
 function extractStepTitle(line: string): string | null {
-  const heading = HEADING_RE.exec(line);
-  if (heading !== null) return heading[1]?.trim() ?? "";
+  const heading = headingTitle(line);
+  if (heading !== null) return heading;
 
   const unordered = UNORDERED_ITEM_RE.exec(line);
   if (unordered !== null) return unordered[1]?.trim() ?? "";
@@ -175,20 +190,22 @@ export function parseRunbook(text: string): ParsedRunbook {
     const line = lines[i] ?? "";
 
     if (fence !== null) {
-      // Inside a fenced block: look for the matching closing fence.
-      if (isFenceClose(line, fence)) {
-        fence = null;
-        continue;
-      }
+      // A line that is not blank and starts left of the content column of the list item
+      // the fence is bound to ends the list item and its fence first, before the line is
+      // tested as a closer (V4). It is read below as if no fence were open, at the top
+      // level, where a fence delimiter opens a new fence.
       const bound = fence.listContent;
-      if (bound === null || isBlank(line) || indentOf(line).cols >= bound) {
-        // Lines inside the fence never start steps.
+      if (bound !== null && !isBlank(line) && indentOf(line).cols < bound) {
+        fence = null;
+        listContent = null;
+      } else {
+        // Inside a fenced block: look for the matching closing fence. Lines inside the
+        // fence never start steps.
+        if (isFenceClose(line, fence)) {
+          fence = null;
+        }
         continue;
       }
-      // A line left of the content column ends the list item and its fence. It is
-      // read below as if no fence were open.
-      fence = null;
-      listContent = null;
     }
 
     const result = readOutside(line, listContent);

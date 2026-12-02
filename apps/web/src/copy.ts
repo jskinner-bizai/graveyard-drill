@@ -65,12 +65,14 @@ export function REVIEW_MARKED_REQUIRED(line: number): string {
 
 // Shown above the step list when a code fence is still open at the last line.
 export function REVIEW_UNCLOSED_FENCE(line: number): string {
-  return `A code fence opened on line ${String(line)} and was never closed. Everything from line ${String(line)} to the end was read as code, so steps and Required lines there were not read.`;
+  return `The code fence opened on line ${String(line)} was never closed, so the lines after it to the end were read as code, and steps and Required lines in them were not read.`;
 }
 
-// Shown above the step list for a Required line before the first step (US-W2.2b).
+// Shown above the step list for a Required line before the first step (US-W2.2b). It says
+// to write the declaration with no list or quote marker, so that following it never
+// leads to the marker note.
 export function REVIEW_BEFORE_FIRST_STEP_REQUIRED(line: number): string {
-  return `Line ${String(line)} has Required: but comes before the first step, so it belongs to no step and nothing was proposed from it. Move it under the heading or list item of the step that needs it.`;
+  return `Line ${String(line)} has Required: but comes before the first step, so it belongs to no step and nothing was proposed from it. Write the declaration under the heading or list item of the step that needs it, as its own line with no list or quote marker in front.`;
 }
 
 // Shown above the step list for a Required line inside a code fence (US-W2.2b).

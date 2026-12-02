@@ -178,12 +178,16 @@ Design note: SHA-256 gives collision resistance sufficient for the product's pur
    - A fence bound to a list item (opened after the marker or on a continuation line)
      also ends without a closer at a line that is not blank and starts left of the
      content column. That line is outside the fence and is read normally (T-16, U2b).
+     This test comes first, before the test for a closing fence: such a line is never
+     the closer. The list item and its fence end, and the line is then read at the top
+     level, where a fence delimiter opens a new fence (T-17, V4).
    - An unclosed fence runs to end of document.
    - Lines inside a fence are skipped for step detection (but are retained in
      bodyText verbatim).
 4. Outside a fence, identify step boundaries: a step starts at any ATX heading
    (`##` or `###`) with up to three leading spaces (four or more is not a heading,
-   T-16, U3) or a top-level (not indented) ordered or unordered list item.
+   T-16, U3) or a top-level (not indented) ordered or unordered list item. A heading whose
+   title is empty after trimming is not a boundary and does not end a list item (T-17, V7).
    Nested and indented list items belong to the enclosing step.
 5. Each step spans from its start line to the line before the next step (or end of
    file).

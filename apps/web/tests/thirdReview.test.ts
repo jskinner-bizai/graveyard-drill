@@ -96,7 +96,7 @@ describe("S1: ticks belong to confirmed dependencies only", () => {
     expect(lastRun(s).scenario.availableResources).toEqual(["B"]);
   });
 
-  it("a requirement first accepted after a run starts unchecked, and REPLAY drops a stray tick too", () => {
+  it("a requirement first accepted after a run starts unchecked, and REPLAY waits for the scenario screen", () => {
     const s0 = dispatch(
       initialState,
       { type: "SET_RAW_TEXT", text: A_AND_B },
@@ -112,7 +112,17 @@ describe("S1: ticks belong to confirmed dependencies only", () => {
     // dropped it and the stored scenario lists B only.
     expect(lastRun(s0).trace.outcome).toBe("completed");
     expect(lastRun(s0).scenario.availableResources).toEqual(["B"]);
-    const s1 = dispatch(s0, { type: "ACCEPT_DEPENDENCY", stepId: "step-1", dep: { name: "A", kind: "resource" } }, { type: "REPLAY" });
+    // Changed in T-W27 (V2): the dependency actions work only on the review stage and
+    // REPLAY only on a result stage, so A is accepted after going back to review. REPLAY
+    // is refused there (no run is recorded), and the user starts the scenario again.
+    const accepted = dispatch(
+      s0,
+      { type: "RETURN_TO_REVIEW" },
+      { type: "ACCEPT_DEPENDENCY", stepId: "step-1", dep: { name: "A", kind: "resource" } }
+    );
+    expect(reduce(accepted, { type: "REPLAY" })).toBe(accepted);
+    const s1 = dispatch(accepted, { type: "ADVANCE_TO_SCENARIO" }, { type: "RUN_REHEARSAL" });
+    expect(s1.history).toHaveLength(2);
     expect(lastRun(s1).trace.outcome).toBe("blocked");
     expect(missing(s1)).toEqual(["A"]);
   });

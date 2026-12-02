@@ -57,7 +57,15 @@ four columns. A hyphen, a tab and three tildes has its content at column four, s
 closer of that block may be indented up to seven spaces. A fence that opened inside a
 list item (after its marker, or on one of its continuation lines) ends without a closer
 when a line that is not blank starts left of the content column of that list item. That
-line is outside the fence and is read normally: a heading there is a step. A fence can
+line is outside the fence and is read normally: a heading there is a step. This check
+comes before the check for a closing fence. A line that starts left of the content
+column is never the closer of that fence, even when it is made of the fence characters:
+the list item and its fence end first, and only then is the line read, at the top
+level, where a fence delimiter opens a new fence. For example, a hyphen, a space and
+the word Example, then a line of two spaces and three tildes with the word text, then
+a line of three tildes at the left edge, then another line of three tildes at the left
+edge, then a heading Release: the first bare line ends the list item and opens a
+top level fence, the second closes it, and Release is a step. A fence can
 also open on a continuation line of a top level list item, indented from the content
 column of the item by zero to three columns, as in a hyphen, a space and the word
 Example, then a line of four spaces and three tildes. Its closer may be indented up to
@@ -68,7 +76,10 @@ indentation of a closer counts to the next tab stop of four columns too.
 **US-1.9:** A step boundary outside a fence is an ATX heading of level two or three
 (`##` or `###`, then white space and the title) with up to three leading spaces, as in
 CommonMark, or a top level list item at the left edge. A line with four or more leading
-spaces before the hashes is not a heading and starts no step.
+spaces before the hashes is not a heading and starts no step. A heading whose title is
+empty after trimming (hashes, then only white space) is not a step boundary either: it
+starts no step, and the lines under it belong to the step before it, or to no step when
+there is none. A step has a title.
 
 **US-1.8:** When the input text contains CRLF, lone CR, or LF line endings (or any
 mix), the parser SHALL split on all three patterns. The resulting step ids, titles,

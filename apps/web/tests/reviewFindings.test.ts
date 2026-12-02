@@ -150,10 +150,13 @@ describe("F2: a removed dependency does not get an old confirmation back", () =>
 
   // Changed in T-W26 (U7): the toggles are clicked on the scenario screen.
   it("removing the only requirement drops the toggle", () => {
+    // Changed in T-W27 (V2): the dependency actions work only on the review stage, so the
+    // user goes back to review before removing the requirement.
     const s = dispatch(
       review(SINGLE_DOC),
       { type: "ADVANCE_TO_SCENARIO" },
       { type: "TOGGLE_RESOURCE", name: "A" },
+      { type: "RETURN_TO_REVIEW" },
       { type: "REMOVE_DEPENDENCY", stepId: "step-3", dep: { name: "A", kind: "resource" } }
     );
     expect(Object.keys(s.scenarioResources)).toEqual([]);
@@ -165,6 +168,7 @@ describe("F2: a removed dependency does not get an old confirmation back", () =>
       review(doc),
       { type: "ADVANCE_TO_SCENARIO" },
       { type: "TOGGLE_RESOURCE", name: "A" },
+      { type: "RETURN_TO_REVIEW" },
       { type: "REMOVE_DEPENDENCY", stepId: "step-1", dep: { name: "A", kind: "resource" } }
     );
     expect(s.scenarioResources["A"]).toBe(true);
@@ -311,7 +315,8 @@ describe("F5: the revision label names the viewed document", () => {
 
 describe("F14: a report file name carries the run number", () => {
   // Changed in T-W26 (U7): the tick for the second run is made on the scenario screen,
-  // not on the dead step screen.
+  // not on the dead step screen. Changed in T-W27 (V2): the second run is made with Run
+  // rehearsal on that screen, since REPLAY works only on a result stage.
   it("a blocked run and a completed run of the same scenario and revision do not share a name", () => {
     const s = dispatch(
       review(SINGLE_DOC),
@@ -320,7 +325,7 @@ describe("F14: a report file name carries the run number", () => {
       { type: "RETURN_TO_REVIEW" },
       { type: "ADVANCE_TO_SCENARIO" },
       { type: "TOGGLE_RESOURCE", name: "A" },
-      { type: "REPLAY" }
+      { type: "RUN_REHEARSAL" }
     );
     const first = s.history[0];
     const second = s.history[1];

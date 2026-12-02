@@ -393,6 +393,35 @@ first, then code, then tests that fail on the old code.
 
 ---
 
+## T-17 Fifth outside review, 2026-12-02: engine findings
+
+**Refs:** US-1.7, US-1.9
+**Goal:** fix the engine side of the fifth review of adb76d7..e919b2d. The fence rule is
+the same in `packages/engine/src/parser.ts` and `apps/web/src/fences.ts`. Spec text
+first, then code, then tests that fail on the old code.
+
+- [x] V4 (P2-1), spec: US-1.7 in `requirements.md` and the fence step of `design.md`
+  say that a line that is not blank and starts left of the content column of a list
+  item ends the list item and its fence before the line is tested as a closer, and is
+  then read at the top level, where a fence delimiter opens a new fence.
+- [x] V4, code: the scan loop in `parser.ts` tests the list bound first and the closing
+  fence second.
+- [x] V4, tests: `packages/engine/tests/fifthReview.test.ts`. The review document
+  (hyphen and Example, two spaces and three tildes with text, three tildes at the left
+  edge twice, Release, a Required line) gives Release as a step. The eight space case in
+  `fourthReview.test.ts` is corrected to the new order, and two cases that tell seven
+  and eight spaces apart without a bare delimiter are added.
+- [x] V7 (P3-3), spec: US-1.9 in `requirements.md` and step 4 of the parser in
+  `design.md`: a heading whose title is empty after trimming is not a step boundary.
+- [x] V7, code: `parser.ts` reads the heading title once, trimmed, in the boundary test
+  and in the list item reset, and treats an empty title as no heading.
+- [x] V7, tests: `fifthReview.test.ts`. A space, two hashes and two spaces as the first
+  line, then a Required line, then a Deploy heading: one step, and the Required line
+  belongs to no step.
+- [ ] Verify: `npm test` exits 0 at the root, `npm run typecheck` passes.
+
+---
+
 ## Completion checklist
 
 All tasks done when:

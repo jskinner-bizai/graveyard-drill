@@ -47,6 +47,7 @@ import {
   selectConfirmedLine,
   selectLanternTarget,
   selectOpenProposals,
+  selectParsedText,
   selectUnreviewedCount,
 } from "../session/selectors.js";
 import type { Action, Dependency, ReviewedStep, SessionState } from "../session/types.js";
@@ -306,8 +307,11 @@ export function ReviewStage({ dispatch, state }: ReviewStageProps): JSX.Element 
   }
 
   const noSteps = state.reviewedSteps.length === 0;
+  // The review shows the text the steps were parsed from, never a newer text in the
+  // editor (US-W1.10).
+  const parsedText = selectParsedText(state);
   // A fence still open at the last line turned everything after it into code (S6).
-  const openFenceLine = unclosedFenceLine(state.rawText.split("\n"));
+  const openFenceLine = unclosedFenceLine(parsedText.split("\n"));
 
   // Every Required line is accounted for (US-W2.2b). The notes are computed once per
   // document and step list, not on every render (U6). The parsed steps of the shown
@@ -315,8 +319,8 @@ export function ReviewStage({ dispatch, state }: ReviewStageProps): JSX.Element 
   const parsedSteps = state.parsed?.steps;
   const fallbackSteps = parsedSteps === undefined ? state.reviewedSteps : null;
   const allNotes = useMemo(
-    () => requiredLineNotes(state.rawText, parsedSteps ?? (fallbackSteps ?? []).map((rs) => rs.parsed)),
-    [state.rawText, parsedSteps, fallbackSteps]
+    () => requiredLineNotes(parsedText, parsedSteps ?? (fallbackSteps ?? []).map((rs) => rs.parsed)),
+    [parsedText, parsedSteps, fallbackSteps]
   );
   const { documentNotes, stepNotes } = useMemo(() => {
     const byStep = new Map<string, RequiredLineNote[]>();
@@ -416,7 +420,7 @@ export function ReviewStage({ dispatch, state }: ReviewStageProps): JSX.Element 
 
       <section className="review-stage__source">
         <h3 className="review-stage__source-heading">{SOURCE_DOCUMENT_HEADING}</h3>
-        <LineGutter rawText={state.rawText} highlight={null} />
+        <LineGutter rawText={parsedText} highlight={null} />
       </section>
     </div>
   );

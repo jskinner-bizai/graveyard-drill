@@ -10,6 +10,7 @@ import {
   SCENARIO_NO_DEPS,
 } from "../copy.js";
 import {
+  selectAllReviewed,
   selectDependencyNames,
   selectLanternTarget,
 } from "../session/selectors.js";
@@ -24,7 +25,8 @@ interface ScenarioStageProps {
 export function ScenarioStage({ dispatch, state }: ScenarioStageProps): JSX.Element {
   const { resources, assumptions } = selectDependencyNames(state);
   const lanternTarget = selectLanternTarget(state);
-  const hasReviewedStep = state.reviewedSteps.some((rs) => rs.reviewed);
+  // The reducer runs only when every step is reviewed (US-W3.9), so the button says so.
+  const allReviewed = selectAllReviewed(state);
 
   function handleToggleResource(name: string): void {
     dispatch({ type: "TOGGLE_RESOURCE", name });
@@ -101,7 +103,7 @@ export function ScenarioStage({ dispatch, state }: ScenarioStageProps): JSX.Elem
           type="button"
           className="btn btn--primary"
           onClick={handleRun}
-          disabled={!hasReviewedStep}
+          disabled={!allReviewed}
           data-lantern={lanternTarget === "run-rehearsal" ? "true" : undefined}
         >
           {lanternTarget === "run-rehearsal" ? (
