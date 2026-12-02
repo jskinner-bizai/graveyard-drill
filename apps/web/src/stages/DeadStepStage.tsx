@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import "./DeadStepStage.css";
+import "../styles/walk.css";
 import { LanternBadge } from "../components/LanternBadge.js";
 import { GhostNode } from "../components/GhostNode.js";
 import { LineGutter } from "../components/LineGutter.js";
@@ -9,6 +10,12 @@ import { ThreadLine } from "../components/ThreadLine.js";
 import { TraceList } from "../components/TraceList.js";
 import { ReportPanel } from "../components/ReportPanel.js";
 import { RunHistory } from "../components/RunHistory.js";
+import {
+  entryWalkStep,
+  planWalk,
+  walkBeatStyle,
+  walkStepStyle,
+} from "../components/walkPlan.js";
 import {
   DEAD_HEADING,
   DEAD_STEP_DETAIL,
@@ -29,6 +36,11 @@ interface DeadStepStageProps {
   dispatch: (a: Action) => void;
   state: SessionState;
   onAnnounce: (msg: string) => void;
+  /**
+   * True when the rehearsal walk plays: the latest run, shown for the first time.
+   * App decides this. Without it the final state is shown at once.
+   */
+  walk?: boolean;
 }
 
 function markerStateForIndex(
@@ -53,7 +65,12 @@ function threadStateForIndex(
   return "dashed-dim";
 }
 
-export function DeadStepStage({ dispatch, state, onAnnounce }: DeadStepStageProps): JSX.Element {
+export function DeadStepStage({
+  dispatch,
+  state,
+  onAnnounce,
+  walk = false,
+}: DeadStepStageProps): JSX.Element {
   const entry = selectViewedEntry(state);
   const lanternTarget = selectLanternTarget(state);
 
@@ -67,7 +84,9 @@ export function DeadStepStage({ dispatch, state, onAnnounce }: DeadStepStageProp
       const n = blockedAt.missingDependencies.length;
       const stepEntry = trace.entries.find((e) => e.stepId === blockedAt.stepId);
       const title = stepEntry?.stepTitle ?? blockedAt.stepId;
-      onAnnounce(ANNOUNCE_BLOCKED(title, n));
+      // The engine guarantees the blocked step is one of the run's steps.
+      const idx = entry.steps.findIndex((s) => s.id === blockedAt.stepId);
+      onAnnounce(ANNOUNCE_BLOCKED(idx >= 0 ? idx + 1 : 1, title, n));
     }
   }, [entryRunNumber]);
 
@@ -85,6 +104,7 @@ export function DeadStepStage({ dispatch, state, onAnnounce }: DeadStepStageProp
   const blockedIdxOrNull = blockedIdx >= 0 ? blockedIdx : null;
 
   const stepTitle = blockedStep?.title ?? blockedStepId;
+  const stepNumber = blockedIdx >= 0 ? blockedIdx + 1 : 1;
   const sourceLines = blockedAt.sourceLines;
   const missingDeps = blockedAt.missingDependencies;
 
@@ -94,8 +114,18 @@ export function DeadStepStage({ dispatch, state, onAnnounce }: DeadStepStageProp
   const latestEntry = state.history[state.history.length - 1];
   const latestRunNumber = latestEntry !== undefined ? latestEntry.runNumber : null;
 
+  // The walk: every animated element carries its beat as a custom property. The
+  // elements below are keyed by run number so a new run starts its walk again.
+  const plan = planWalk(entry.steps.length, blockedIdxOrNull);
+  const stepIds = entry.steps.map((s) => s.id);
+  const traceSteps = trace.entries.map((e) => entryWalkStep(plan, stepIds, e.stepId));
+  const runKey = `run-${String(entry.runNumber)}`;
+
   return (
-    <div className="dead-step-stage">
+    <div
+      className={walk ? "dead-step-stage graveyard-walk" : "dead-step-stage"}
+      style={walkBeatStyle(plan)}
+    >
       <h2 className="stage-heading">{DEAD_HEADING}</h2>
 
       {isViewingOlder && (
@@ -115,15 +145,21 @@ export function DeadStepStage({ dispatch, state, onAnnounce }: DeadStepStageProp
       )}
 
       <div className="graveyard-layout">
-        <div className="graveyard-layout__path">
+        <div key={`path-${runKey}`} className="graveyard-layout__path">
           {entry.steps.map((step, i) => {
             const markerState = markerStateForIndex(i, blockedIdxOrNull);
             return (
               <div key={step.id}>
-                <StepMarker index={i + 1} title={step.title} state={markerState} />
+                <StepMarker
+                  index={i + 1}
+                  title={step.title}
+                  state={markerState}
+                  walkStep={plan.stoneSteps[i] ?? 0}
+                />
                 {i < entry.steps.length - 1 && (
                   <ThreadLine
                     state={threadStateForIndex(i, entry.steps.length, blockedIdxOrNull)}
+                    walkStep={plan.threadSteps[i] ?? 0}
                   />
                 )}
               </div>
@@ -132,10 +168,20 @@ export function DeadStepStage({ dispatch, state, onAnnounce }: DeadStepStageProp
         </div>
 
         <div className="graveyard-layout__detail">
-          <div className="dead-step-stage__detail">
+          <div
+            key={`detail-${runKey}`}
+            className="dead-step-stage__detail walk-in"
+            style={walkStepStyle(plan.tailStep)}
+          >
             <h3 className="dead-step-stage__step-title">{stepTitle}</h3>
             <p className="dead-step-stage__step-info">
-              {DEAD_STEP_DETAIL(stepTitle, sourceLines.startLine, sourceLines.endLine, missingDeps.length)}
+              {DEAD_STEP_DETAIL(
+                stepNumber,
+                stepTitle,
+                sourceLines.startLine,
+                sourceLines.endLine,
+                missingDeps.length
+              )}
             </p>
 
             <div className="dead-step-stage__source">
@@ -143,7 +189,11 @@ export function DeadStepStage({ dispatch, state, onAnnounce }: DeadStepStageProp
             </div>
           </div>
 
-          <div>
+          <div
+            key={`missing-${runKey}`}
+            className="walk-in"
+            style={walkStepStyle(plan.tailStep)}
+          >
             <h3 className="dead-step-stage__missing-heading">{DEAD_MISSING_HEADING}</h3>
             <div className="dead-step-stage__ghost-list">
               {missingDeps.map((dep) => (
@@ -153,7 +203,7 @@ export function DeadStepStage({ dispatch, state, onAnnounce }: DeadStepStageProp
           </div>
 
           <Legend />
-          <TraceList entries={trace.entries} />
+          <TraceList key={`trace-${runKey}`} entries={trace.entries} walkSteps={traceSteps} />
 
           <p className="dead-step-stage__disclaimer">{REHEARSAL_DISCLAIMER}</p>
 

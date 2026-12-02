@@ -50,6 +50,7 @@
 
 .trace-list__title {
   flex: 1;
+  min-width: 0;
   color: var(--color-text-primary);
 }
 
@@ -57,4 +58,18 @@
   font-family: var(--font-mono);
   font-size: var(--text-sm);
   color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* Narrow screens: the dependency tag moves to its own line under the title, so the
+   title gets the whole row next to the label chip instead of breaking one word per
+   line. */
+@media (max-width: 559px) {
+  .trace-list__item {
+    flex-wrap: wrap;
+  }
+
+  .trace-list__dep {
+    flex: 0 0 100%;
+  }
 }

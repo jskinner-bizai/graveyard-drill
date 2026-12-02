@@ -96,6 +96,13 @@ function StepCard({ rs, index, dispatch }: StepCardProps): JSX.Element {
   const src = rs.parsed.sourceLines;
   const label = REVIEW_STEP_LABEL(index + 1, rs.parsed.title, src.startLine, src.endLine);
 
+  // A proposal that is already confirmed is not shown again. A group label shows only
+  // when its group has at least one dependency, so after Accept all there is no
+  // empty "Proposed" label above "Confirmed".
+  const openProposals = rs.proposals.filter(
+    (p) => !rs.confirmed.some((d) => d.name === p.name && d.kind === p.kind)
+  );
+
   return (
     <div className="review-step">
       <h3 className="review-step__header">{label}</h3>
@@ -106,29 +113,23 @@ function StepCard({ rs, index, dispatch }: StepCardProps): JSX.Element {
         <p className="review-step__status review-step__status--unreviewed">{REVIEW_UNREVIEWED}</p>
       )}
 
-      {rs.proposals.length > 0 && (
+      {openProposals.length > 0 && (
         <div className="review-step__deps">
           <strong className="review-step__proposal-label">{REVIEW_PROPOSED}</strong>
-          {rs.proposals.map((p, pi) => {
-            const isAlreadyConfirmed = rs.confirmed.some(
-              (d) => d.name === p.name && d.kind === p.kind
-            );
-            if (isAlreadyConfirmed) return null;
-            return (
-              <div key={pi} className="review-step__dep-row">
-                <span className="review-step__dep-name">{p.name}</span>
-                <span className="review-step__dep-kind">{DEP_KIND_TAG(p.kind)}</span>
-                <span className="review-step__dep-line">{REVIEW_SOURCE_LINE(p.sourceLine)}</span>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => handleAcceptProposal({ name: p.name, kind: p.kind })}
-                >
-                  {REVIEW_BTN_ACCEPT}
-                </button>
-              </div>
-            );
-          })}
+          {openProposals.map((p, pi) => (
+            <div key={pi} className="review-step__dep-row">
+              <span className="review-step__dep-name">{p.name}</span>
+              <span className="review-step__dep-kind">{DEP_KIND_TAG(p.kind)}</span>
+              <span className="review-step__dep-line">{REVIEW_SOURCE_LINE(p.sourceLine)}</span>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => handleAcceptProposal({ name: p.name, kind: p.kind })}
+              >
+                {REVIEW_BTN_ACCEPT}
+              </button>
+            </div>
+          ))}
         </div>
       )}
 

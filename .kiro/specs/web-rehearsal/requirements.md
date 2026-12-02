@@ -33,17 +33,26 @@ from the engine and display the resulting document alongside 1-based line number
 visible in the gutter at every line.
 
 **US-W1.4** When a document is displayed, the app SHALL show the `revisionId`
-returned by the parser in a visible location, labelled "Revision".
+returned by the parser in a visible location, labelled "Revision". While the text in
+the text area differs from the text of that revision, US-W1.8 applies instead.
 
 **US-W1.5** When the document is displayed, the app SHALL treat every code block
 and inline code span as inert text. No command SHALL be executed, invoked, or
 highlighted as executable.
 
 **US-W1.6** When the document is displayed, the app SHALL show the step count
-returned by the parser below or near the revision id.
+returned by the parser below or near the revision id. While the text in the text area
+differs from the text of that revision, US-W1.8 applies instead.
 
 **US-W1.7** When the app is first loaded with no prior state, it SHALL present the
 import screen and not any later stage.
+
+**US-W1.8** When the import screen shows a parsed revision and the text in the text
+area is not the text of that revision (the user has changed it since), the app SHALL
+show a short line in place of the revision id and the step count. The line SHALL say
+that the text has changed since that revision and will be read again on "Review
+steps". When the text is the text of the revision again, the revision id and the step
+count SHALL show again.
 
 ---
 
@@ -91,6 +100,11 @@ array of `ProposedDependency` items produced by `extractDependencies`.
 proposed" button that accepts every proposal on every step and marks every step
 reviewed in one action, so that a fixture runbook can advance from import to rehearsal
 in three clicks (load fixture, accept all, run rehearsal).
+
+**US-W2.10** When a step card is shown, a dependency group label ("Proposed" or
+"Confirmed") SHALL show only when its group holds at least one dependency. A proposal
+that is already confirmed does not count as an open proposal, so after "Accept all
+proposed" a step card shows no "Proposed" label.
 
 ---
 
@@ -158,12 +172,40 @@ stating that all steps completed. The message SHALL NOT claim that the runbook i
 production-safe.
 
 **US-W4.7** When the rehearsal view is shown, a live region SHALL announce the
-outcome ("Rehearsal blocked at step X. See dead step details." or "Rehearsal
-completed. All steps passed.") to screen readers as soon as the result is available.
+outcome ("Rehearsal blocked at step N, {title}. M missing dependencies." with the
+singular "1 missing dependency" for one, or "Rehearsal completed. All N steps
+passed.") to screen readers as soon as the result is available. N is the 1-based
+number of the blocked step.
 
 **US-W4.8** When the rehearsal view is shown, a "Replay" action SHALL be available
 that reruns the current scenario against the current document and reviewed steps in
 one click, without returning to an earlier stage.
+
+**US-W4.9** When a run that was just produced is shown on a result screen (completed
+or dead step), the screen SHALL play a rehearsal walk: the stones take their final
+state one after another from step 1 down, each thread segment draws itself from the
+stone above to the stone below in the beat of the stone below, and the trace entries
+of a step appear in the beat of that step. One beat is about 650ms. The whole walk
+SHALL NOT run longer than about 4 seconds however many steps there are; the beat is
+shortened for long runbooks.
+
+**US-W4.10** When the walk plays on a blocked run, it SHALL reach the blocked stone,
+and then the crack draws, the thread below the blocked stone snaps into two frayed
+ends, the label "Blocked here." appears, and then the dead step panel and the ghost
+nodes come in while the stones after the blocked one settle into "not reached". When
+the walk plays on a completed run, the outcome message SHALL come in after the last
+stone.
+
+**US-W4.11** The walk SHALL play for the latest run when it is first shown. It SHALL
+NOT play again when the user opens an earlier run from the history or comes back to
+the latest run. A new run (including Replay) plays its own walk.
+
+**US-W4.12** The walk SHALL be CSS only, with no timers and no script animation, and
+SHALL add no reducer state. The resting style of every element is its final state, so
+with animations off the final state is simply there. All text, aria labels, the live
+region announcement and the focus move to the stage heading SHALL happen at once and
+SHALL NOT wait for the walk. Nothing SHALL become unreachable by keyboard while it is
+fading in.
 
 ---
 
@@ -205,6 +247,12 @@ one click, without returning to an earlier stage.
 **US-W5.8** Steps that come after the blocked step are in the state "not reached".
 They are dimmed and labelled "Not reached" in the trace. They are not labelled
 "ghost". Ghost means only: a missing dependency.
+
+**US-W5.9** When the dead-step panel is shown, the sentence naming the blocked step
+SHALL read "Step N, {title} (lines A-B), could not proceed. M missing dependency." (or
+"dependencies" for any M other than 1), where N is the 1-based number of the blocked
+step in the run. For example: "Step 3, Obtain flush permission from the on-call lead
+(lines 33-39), could not proceed. 1 missing dependency."
 
 ---
 
@@ -301,8 +349,9 @@ element SHALL trap keyboard focus.
 contrast ratio: 4.5:1 for normal text, 3:1 for large text (18 pt or 14 pt bold).
 
 **US-W9.3** When the user's operating system has `prefers-reduced-motion: reduce`
-active, all CSS animations and transitions (including the ghost drift and thread
-flicker effects) SHALL be disabled or replaced with instant cuts.
+active, all CSS animations and transitions (including the ghost drift, the thread
+flicker effects and the rehearsal walk) SHALL be disabled or replaced with instant
+cuts. With the walk off, the final state of every element shows immediately.
 
 **US-W9.4** When the rehearsal outcome changes, a WAI-ARIA live region SHALL
 announce the outcome text to screen readers without requiring user action.
@@ -323,6 +372,10 @@ reader. No state SHALL be carried by colour alone.
 **US-W9.9** When CSS token values are defined, the contrast ratios between every
 foreground and background pair SHALL be verified by an automated test using the WCAG
 formula. The test SHALL live in `apps/web/tests` and SHALL run as part of `npm test`.
+
+**US-W9.10** When the layout is narrower than about 560px, a trace list entry SHALL
+show its dependency tag on its own line under the step title, so that the title gets
+the full row width next to the label chip and does not break into one word per line.
 
 ---
 
@@ -350,3 +403,8 @@ script in `apps/web` via Vitest.
 **US-W10.6** When the app is built, it SHALL import the two fixture files as raw
 text at build time using Vite's `?raw` import suffix, with no network request at
 runtime.
+
+**US-W10.7** When the page loads, it SHALL NOT request `/favicon.ico` and get a 404.
+`index.html` SHALL link `apps/web/public/favicon.svg`, a small arched headstone in
+the night colours. The favicon is a static file in `public`, not an image added to
+`src`.

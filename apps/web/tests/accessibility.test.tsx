@@ -25,6 +25,7 @@ const globalCss = readSource("styles/global.css");
 const ghostCss = readSource("components/GhostNode.css");
 const sceneCss = readSource("components/SceneHeader.css");
 const lanternCss = readSource("components/LanternBadge.css");
+const walkCss = readSource("styles/walk.css");
 
 afterEach(() => {
   cleanup();
@@ -249,6 +250,10 @@ describe("T-W16: reduced motion", () => {
       { name: "fog-drift-left", css: sceneCss },
       { name: "fog-drift-right", css: sceneCss },
       { name: "lantern-pulse", css: lanternCss },
+      { name: "walk-stone", css: walkCss },
+      { name: "walk-draw", css: walkCss },
+      { name: "walk-thread", css: walkCss },
+      { name: "walk-fade", css: walkCss },
     ];
     for (const { name, css } of keyframeSources) {
       expect(css, name).toContain(`@keyframes ${name}`);

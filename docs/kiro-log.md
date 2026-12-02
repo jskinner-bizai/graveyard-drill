@@ -899,3 +899,73 @@ Tests, `apps/web/tests`:
 **Not verified:** no check was run in this session. `npm run typecheck`, `npm test` and `npm run build` are to be run by the user, and the built app looked at in a browser at 1538, 900 and 360 pixels wide.
 
 **Checks run after this session (by hand, 2026-12-01, 6:36 PM):** the session ran from 6:21 PM to 6:36 PM. npm install ok, typecheck clean, 63 engine tests passing, 365 web tests passing, build clean. Looked at in a browser afterwards: header scene, dead step screen with the snapped thread and the ghost node, run history.
+
+---
+
+## 2026-12-01 (sixth session)
+
+**Surface:** Kiro CLI chat, model Auto. No shell access in this session; every change is a static file edit. Nothing below was run.
+
+**Prompt summary:** User gave the check results for commit 3d5b2ef and the result of a headless browser walk, and asked for one new feature, the rehearsal walk, and five small fixes: the dead step and live region sentences with the step number, the empty `Proposed` group label on the review screen, the trace list at narrow widths, the favicon 404, and the stale revision line on the import screen. Spec first, then code and tests. Reducer, selectors, extractor and `packages/engine` stay as they are.
+
+**Check results received (3d5b2ef, 2026-12-01, 6:36 PM):** npm install ok, typecheck clean, 63 engine tests and 365 web tests passing, build clean. The built app was walked in a headless browser at 1280, 900 and 360 pixels wide: the cache flush path to the dead step, the runbook edit, the second block on the new dependency name, the tick and the passing run, the earlier run view, the report export, and the db failover path to a completed run. Everything worked and nothing overflowed. No request left the page, and the only console error was the `/favicon.ico` 404. This session has not been checked. The results of `npm run typecheck`, `npm test` and `npm run build` for the files below are to be added by the user.
+
+**Spec first**
+- `.kiro/specs/web-rehearsal/requirements.md`: US-W1.4 and US-W1.6 point to the new US-W1.8 (changed-text line). New US-W2.10 (group labels show only for a non-empty group). US-W4.7 now has the step number in the blocked announcement. New US-W4.9 to US-W4.12 (the walk, the beat and the 4 second cap, the blocked and completed endings, plays once for the latest run, CSS only, nothing waits for it). New US-W5.9 (the dead step sentence). US-W9.3 names the walk. New US-W9.10 (trace list below 560px). New US-W10.7 (favicon).
+- `.kiro/specs/web-rehearsal/design.md`: new section "Rehearsal walk" (beat table, how it is built, the decision on when it plays, tests), new section "Small screen and screen text rules" with the favicon note (raw colours allowed in that one file, copied from `tokens.css`, `styleRules.test.ts` unchanged), the copy table rows for `DEAD_STEP_DETAIL` and the new `IMPORT_TEXT_CHANGED`, the announcement table row and a note on the step number argument, the TraceList paragraph, the directory layout.
+- `.kiro/specs/web-rehearsal/tasks.md`: new T-W21 with sub-steps. All are ticked except its Verify sub-step.
+
+**The decision on when the walk plays:** `App` holds two pieces of local state, `seenRun` and `walkRun`, and derives them during render (no effect, no timer). A new history length sets `walkRun` to the new run number. An open earlier run (`viewingRun` not null) clears it. `App` passes `walk` to the two result stages, which put the class `graveyard-walk` on their root. I did not use state inside the stages because `App` swaps `DeadStepStage` and `RehearsalStage` by the outcome of the viewed run, so a stage would lose its state on the swap and replay on the way back. A Replay on the same stage keeps the same root class, so the animated parts are keyed by run number to restart their animations. The history list, the report panel and the buttons are not keyed, so the clicked button keeps keyboard focus.
+
+**What changed, file by file**
+
+Source, `apps/web/src`:
+- `components/walkPlan.ts`: new. Pure `planWalk` (beat of every stone, thread, trace entry, the outcome and the dead step panel; 650ms beat; 4000ms cap), `entryWalkStep`, and the style builders `walkStepStyle` and `walkBeatStyle`.
+- `styles/walk.css`: new. Keyframes `walk-stone`, `walk-draw`, `walk-thread` and `walk-fade`, each with a `from` block only, and the rules under `.graveyard-walk`. Fill mode backwards, delays by `calc` from the step and beat custom properties, only paint properties, no `!important`, no colour literal (it reuses `--color-headstone` and `--color-headstone-top`).
+- `components/StepMarker.tsx`: optional `walkStep`, set as the step custom property. The crack path has `pathLength="1"`.
+- `components/ThreadLine.tsx`: optional `walkStep` on the wrapper, in both branches.
+- `components/TraceList.tsx`: optional `walkSteps`, one number per entry, set on each item.
+- `components/TraceList.css`: `min-width: 0` on the title, `overflow-wrap: anywhere` on the tag, and a `max-width: 559px` block where the item wraps and the tag takes a full row.
+- `stages/RehearsalStage.tsx`: `walk` prop, root class and beat length, beats on stones, threads, entries and the outcome message, parts keyed by run number, `ANNOUNCE_BLOCKED` gets the step number.
+- `stages/DeadStepStage.tsx`: the same for the path, the dead step panel, the ghost block and the entries. `DEAD_STEP_DETAIL` and `ANNOUNCE_BLOCKED` get the step number.
+- `App.tsx`: `seenRun`, `walkRun` and `walking`, passed to both result stages.
+- `copy.ts`: `DEAD_STEP_DETAIL(stepNumber, title, start, end, n)`, `ANNOUNCE_BLOCKED(stepNumber, title, n)`, new `IMPORT_TEXT_CHANGED(revisionId)`.
+- `stages/ReviewStage.tsx`: the `Proposed` group renders only the open proposals and only when there is at least one.
+- `stages/ImportStage.tsx`: compares the id of `parseRunbook(state.rawText)` with `state.parsed.revisionId` and shows `IMPORT_TEXT_CHANGED` in place of the revision id and step count while they differ.
+- `apps/web/public/favicon.svg`: new. An arched headstone with a lantern dot, four raw colours copied from `tokens.css`. The comment in the file avoids a double hyphen, which is not allowed inside an XML comment.
+- `apps/web/index.html`: the icon link.
+
+Tests, `apps/web/tests`:
+- `walkPlan.test.ts`: new. Beats for completed and blocked runs, the cap for 0 to 300 steps, the entry beat, the style builders.
+- `walkCss.test.ts`: new. Rules scoped under the walk class, only `from` keyframes, backwards fill, delays by `calc`, paint properties only, no display, visibility or pointer events, no timer in the files that carry the walk, no walk word in the reducer, selectors or types.
+- `favicon.test.ts`: new. File shape, every colour found in `tokens.css`, no script or outside reference, the link in `index.html`.
+- `DeadStepStage.test.tsx`: the new sentences (lines 33-39 checked against `fixtures/cache-flush-drill.md`), the announcement, and walk tests: class, stone and thread beats, panel and ghost beats, entry beats, DOM order, everything present at once, nothing hidden from the keyboard.
+- `RehearsalStage.test.tsx`: walk tests for the completed screen, the 307ms beat for 12 steps, the blocked announcement sentence.
+- `ReviewStage.test.tsx`: the group labels with all, one and no open proposals.
+- `ImportStage.test.tsx`: the revision line, no line before a parse, the changed-text line, and back again.
+- `TraceList.test.tsx`: beats on items, no inline style without beats, the narrow CSS rules.
+- `StepMarker.test.tsx` and `ThreadLine.test.tsx`: the beat property, no style without it, the crack path length, the title kept.
+- `accessibility.test.tsx`: the reduced motion test names `walk-stone`, `walk-draw`, `walk-thread` and `walk-fade`.
+- `App.test.tsx`: the sentences in the screen and the live region, the walk plays for run 1 and run 2, not for an opened earlier run or the return to latest, plays again for run 3, plays on the completed screen, focus and live region do not wait, every control can take focus.
+- `CorrectReplay.test.tsx`: the pinned sentence now reads "Step 3, Authorise the flush (lines A-B), could not proceed. 1 missing dependency."
+
+**Checked against the real files, by reading:** the fixture line numbers (step 3 runs from line 33 to line 39, with the blank line 39 as part of the step), the step titles, the CSS the new tests read (rule text, keyframe names, selectors), the `ACCEPT_DEPENDENCY` and `ACCEPT_ALL_PROPOSALS` reducer cases the review tests use, and the existing regexes in `StepMarker.test.tsx`, `ThreadLine.test.tsx` and `styleRules.test.ts` against the edited CSS.
+
+**Decided not to do**
+- No effect, timer, state machine or reducer field for the walk.
+- No new colour token. The not yet reached look of a stone is the plain headstone colours, so the stones after a blocked one start plain and then settle into the dimmed ghost look.
+- Not animated: the legend, the report panel, the history list and every button.
+- No `favicon.ico` fallback and no PNG sizes. The 404 was for `/favicon.ico`, and the link now points at the SVG.
+- `requirements.md` US-W5.8 still says later steps are labelled "Not reached" in the trace. They are labelled on their markers. Not changed, as noted in the second session.
+- The step number falls back to 1 in the two callers if the blocked step id is not in the run's steps. The engine does not produce that case.
+
+**Found and not checked**
+- I could not search the repo. Tests I did not open may still pin the old dead step or live region sentence, or call `DEAD_STEP_DETAIL` or `ANNOUNCE_BLOCKED` with the old arguments: `session.test.ts`, `properties.test.ts`, `report.test.ts`, `ReportPanel.test.tsx`, `ScenarioStage.test.tsx`, `GhostNode.test.tsx`, `LineGutter.test.tsx`, `SceneHeader.test.tsx`, `lantern.test.ts`, and the lower part of `smoke.test.ts`. A typecheck error on a changed signature would show it.
+- The walk tests assume jsdom stores custom properties set through the style prop (`getPropertyValue` on the step custom property). If one of them fails for that reason, all of them will.
+- `index.html` links `/favicon.svg`. With `base: "./"` Vite should rewrite it to a relative path in `dist/index.html`. Not looked at.
+- No browser view of the walk. The timing of the snap (frayed ends half a beat after the thread), the thread clip with round caps, the crack dash and the settle of the stones after a blocked one are not looked at. The 4 second cap is arithmetic on beats, not a measurement.
+- `ImportStage` calls `parseRunbook` on every render, so on every keystroke. It is a pure hash and a scan of the text.
+
+**Not verified:** no check was run in this session. `npm run typecheck`, `npm test` and `npm run build` are to be run by the user, and the built app walked at 1280, 900 and 360 pixels wide. The Verify sub-step of T-W21 is unticked.
+
+**Checks run after this session (by hand, 2026-12-01, 10:08 PM):** the session ran from 9:53 PM to 10:06 PM. npm install ok, typecheck clean, 63 engine tests passing, 447 web tests passing, build clean, all on the first run. `dist/index.html` links `./favicon.svg` and the page no longer logs a 404. The built app was walked again in headless Chromium at 1280, 900 and 360 pixels wide: no console errors, no request leaving the page, no horizontal scroll. Frames taken from 150ms to 4500ms after Run rehearsal show the walk on the dead step screen: the stones light in order, the thread draws, the crack and the snapped thread come in at stone 3, then the panel. Also seen: the trace list at 360 pixels with the tag under the title, the review screen without the empty Proposed label, the changed-text line on the import screen. One correction to this entry: the file times show that the code files were written first (from 9:57 PM) and the three spec files after them (from 10:05 PM), so the heading Spec first gives the order of the entry, not the order of the work. A README.md was added by hand in the same commit.

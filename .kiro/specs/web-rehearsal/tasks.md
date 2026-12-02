@@ -768,6 +768,57 @@ wording and `packages/engine` are not touched. No images, fonts or libraries.
 
 ---
 
+## T-W21 Rehearsal walk and five small fixes
+
+**Refs:** US-W1.8, US-W2.10, US-W4.7, US-W4.9 to US-W4.12, US-W5.9, US-W9.3, US-W9.10,
+US-W10.7; design Rehearsal walk, Small screen and screen text rules, Favicon
+**Goal:** the result screens show the run as a walk that stops where the thread
+breaks, and five small things seen in the browser are fixed. `reducer.ts`,
+`selectors.ts`, the extractor and `packages/engine` are not touched. No images (besides
+the favicon), fonts or libraries are added.
+
+- [x] Spec first: `requirements.md` (US-W1.4 and W1.6 pointers, US-W1.8, US-W2.10,
+  US-W4.7, US-W4.9 to US-W4.12, US-W5.9, US-W9.3, US-W9.10, US-W10.7) and `design.md`
+  (Rehearsal walk with the decision on when it plays, small screen and screen text
+  rules, favicon, the copy table, the announcement table, the directory layout).
+- [x] `components/walkPlan.ts`: pure `planWalk`, `entryWalkStep`, `walkStepStyle` and
+  `walkBeatStyle`. The 650ms beat and the 4000ms cap.
+- [x] `styles/walk.css`: the keyframes `walk-stone`, `walk-draw`, `walk-thread` and
+  `walk-fade`, and the rules under `.graveyard-walk`. Fill mode backwards, delay by
+  `calc` from `--walk-step` and `--walk-beat`, no `!important`, no colour literal.
+- [x] `StepMarker.tsx`, `ThreadLine.tsx` and `TraceList.tsx` take their beat (`walkStep`
+  or `walkSteps`) and set it as `--walk-step` in the style attribute. The crack is a
+  `pathLength="1"` path.
+- [x] `RehearsalStage.tsx` and `DeadStepStage.tsx`: the `walk` prop, the class
+  `graveyard-walk` and `--walk-beat` on the root, beats on every animated element,
+  animated parts keyed by run number.
+- [x] `App.tsx`: derives which run walks from the history length and `viewingRun`
+  during render, so the walk plays for a new run and not for an earlier run or the
+  return to the latest run. No reducer state.
+- [x] `copy.ts`, `DeadStepStage.tsx` and `RehearsalStage.tsx`: `DEAD_STEP_DETAIL` and
+  `ANNOUNCE_BLOCKED` take the step number. "Step 3, Obtain flush permission from the
+  on-call lead (lines 33-39), could not proceed. 1 missing dependency." and "Rehearsal
+  blocked at step 3, Obtain flush permission from the on-call lead. 1 missing
+  dependency."
+- [x] `ReviewStage.tsx`: the `Proposed` group lists only open proposals and shows its
+  label only when there is at least one.
+- [x] `TraceList.css`: below 560px the dependency tag takes its own row under the
+  title.
+- [x] `apps/web/public/favicon.svg` and the link in `index.html`.
+- [x] `ImportStage.tsx` and `copy.ts` (`IMPORT_TEXT_CHANGED`): the changed-text line in
+  place of the revision id and step count.
+- [x] Tests: `walkPlan.test.ts`, `walkCss.test.ts` and `favicon.test.ts` are new.
+  `StepMarker.test.tsx`, `ThreadLine.test.tsx`, `TraceList.test.tsx`,
+  `RehearsalStage.test.tsx`, `DeadStepStage.test.tsx`, `ReviewStage.test.tsx`,
+  `ImportStage.test.tsx`, `accessibility.test.tsx`, `App.test.tsx` and
+  `CorrectReplay.test.tsx` are updated.
+- [x] Add an entry to `docs/kiro-log.md` for this session.
+- [ ] Verify: `npm run typecheck`, `npm test` and `npm run build` pass at the root, and
+  the built app is walked at 1280, 900 and 360 px wide: the walk plays on both result
+  screens, not on an earlier run, and the favicon request no longer returns 404.
+
+---
+
 ## Completion checklist
 
 All tasks done when:

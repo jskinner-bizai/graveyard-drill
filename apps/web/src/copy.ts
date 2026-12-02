@@ -18,6 +18,12 @@ export function IMPORT_STEP_COUNT(n: number): string {
   return `${String(n)} step${n === 1 ? "" : "s"} found.`;
 }
 
+// Shown in place of the revision id and step count while the text in the box differs
+// from the text of the shown revision.
+export function IMPORT_TEXT_CHANGED(revisionId: string): string {
+  return `The text has changed since revision ${revisionId}. It will be read again on ${IMPORT_BTN_SUBMIT}.`;
+}
+
 export const REVIEW_HEADING = "Review steps and dependencies.";
 
 export function REVIEW_STEP_LABEL(n: number, title: string, start: number, end: number): string {
@@ -57,8 +63,14 @@ export const REHEARSAL_REPLAY_PASS =
 
 export const DEAD_HEADING = "This is where it stops.";
 
-export function DEAD_STEP_DETAIL(title: string, start: number, end: number, n: number): string {
-  return `Step ${title} (lines ${String(start)}-${String(end)}) could not proceed. ${String(n)} missing ${n === 1 ? "dependency" : "dependencies"}.`;
+export function DEAD_STEP_DETAIL(
+  stepNumber: number,
+  title: string,
+  start: number,
+  end: number,
+  n: number
+): string {
+  return `Step ${String(stepNumber)}, ${title} (lines ${String(start)}-${String(end)}), could not proceed. ${String(n)} missing ${n === 1 ? "dependency" : "dependencies"}.`;
 }
 
 export const DEAD_MISSING_HEADING = "Missing dependencies";
@@ -96,8 +108,8 @@ export const STAGE_TRAIL_SCENARIO = "Scenario";
 export const STAGE_TRAIL_REHEARSE = "Rehearse";
 
 // Announcement strings for the live region
-export function ANNOUNCE_BLOCKED(title: string, n: number): string {
-  return `Rehearsal blocked at step ${title}. ${String(n)} missing ${n === 1 ? "dependency" : "dependencies"}.`;
+export function ANNOUNCE_BLOCKED(stepNumber: number, title: string, n: number): string {
+  return `Rehearsal blocked at step ${String(stepNumber)}, ${title}. ${String(n)} missing ${n === 1 ? "dependency" : "dependencies"}.`;
 }
 
 export function ANNOUNCE_COMPLETED(n: number): string {

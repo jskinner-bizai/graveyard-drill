@@ -1,10 +1,13 @@
 import "./ThreadLine.css";
 import { BLOCKED_TRANSITION_TITLE } from "../copy.js";
+import { walkStepStyle } from "./walkPlan.js";
 
 export type ThreadLineState = "pending" | "satisfied" | "broken" | "dashed-dim";
 
 interface ThreadLineProps {
   state: ThreadLineState;
+  /** Beat this thread draws in, set as the --walk-step custom property. */
+  walkStep?: number;
 }
 
 // A thread hangs between two stones, so it sags a little to one side. All of it is
@@ -20,10 +23,11 @@ export const SNAPPED_LOWER_FRAYS = "M12,32 L8,26 M12,32 L12,25 M12,32 L16,27";
 
 // The state is carried by the wrapper class, which ThreadLine.css turns into colour
 // and dashes. The broken thread also carries a title for assistive technology.
-export function ThreadLine({ state }: ThreadLineProps): JSX.Element {
+export function ThreadLine({ state, walkStep }: ThreadLineProps): JSX.Element {
+  const style = walkStep === undefined ? undefined : walkStepStyle(walkStep);
   if (state === "broken") {
     return (
-      <div className="thread-line thread-line--broken">
+      <div className="thread-line thread-line--broken" style={style}>
         <svg
           className="thread-line__svg"
           width="24"
@@ -44,7 +48,7 @@ export function ThreadLine({ state }: ThreadLineProps): JSX.Element {
   }
 
   return (
-    <div className={`thread-line thread-line--${state}`}>
+    <div className={`thread-line thread-line--${state}`} style={style}>
       <svg
         className="thread-line__svg"
         width="24"

@@ -1,0 +1,110 @@
+/*
+ * walk.css: the rehearsal walk. CSS only, no timers, no script.
+ *
+ * Every element that takes part has its resting style in its own component CSS, and
+ * that resting style is its final state. The keyframes here animate FROM the not yet
+ * reached look TO that resting style, with animation-fill-mode backwards, so with
+ * animations off (reduced motion, or no walk class) the final state is simply there.
+ *
+ * Each element carries its beat as the number custom property --walk-step, set in its
+ * style attribute. The stage root carries --walk-beat, the length of one beat. The
+ * delay is the beat number times the beat length. No declaration here raises its
+ * priority, so the reduced motion rule always wins.
+ *
+ * The rules only apply under .graveyard-walk, which a stage sets on its root for the
+ * latest run when it is first shown. Nothing here hides an element from the keyboard:
+ * only opacity, a clip and paint properties change, never visibility, display or
+ * pointer events.
+ */
+
+.graveyard-walk {
+  --walk-beat: 650ms;
+}
+
+/* Stones take their final state one after another. */
+.graveyard-walk .step-marker__stone {
+  animation: walk-stone var(--walk-beat) ease-out backwards;
+  animation-delay: calc(var(--walk-step) * var(--walk-beat));
+}
+
+/* The crack draws one beat after the stone reaches its blocked state. The path has
+   pathLength 1, so a dash of 1 is the whole crack and an offset of 1 hides it. */
+.graveyard-walk .step-marker__crack {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: walk-draw var(--walk-beat) ease-out backwards;
+  animation-delay: calc((var(--walk-step) + 1) * var(--walk-beat));
+}
+
+/* A label comes in with its stone. "Blocked here." waits one beat for the crack. */
+.graveyard-walk .step-marker__label {
+  animation: walk-fade var(--walk-beat) ease-out backwards;
+  animation-delay: calc(var(--walk-step) * var(--walk-beat));
+}
+
+.graveyard-walk .step-marker--blocked .step-marker__label {
+  animation-delay: calc((var(--walk-step) + 1) * var(--walk-beat));
+}
+
+/* Each thread draws itself from the stone above to the stone below. The resting clip
+   shows the whole thread with room for round caps, and the start clip hides all of it
+   from the bottom up, so the thread grows downward. */
+.graveyard-walk .thread-line__svg {
+  clip-path: inset(-2px -4px -2px -4px);
+  animation: walk-thread var(--walk-beat) ease-out backwards;
+  animation-delay: calc(var(--walk-step) * var(--walk-beat));
+}
+
+/* The thread below the blocked stone snaps: its frayed ends appear half a beat after
+   the strands have drawn. */
+.graveyard-walk .thread-line--broken .thread-line__fray {
+  animation: walk-fade calc(var(--walk-beat) * 0.5) ease-out backwards;
+  animation-delay: calc((var(--walk-step) + 0.5) * var(--walk-beat));
+}
+
+/* Threads after the blocked stone are dashed and dim. They settle in with the stones
+   after the blocked one instead of drawing. */
+.graveyard-walk .thread-line--dashed-dim .thread-line__svg {
+  clip-path: none;
+  animation: walk-fade var(--walk-beat) ease-out backwards;
+  animation-delay: calc(var(--walk-step) * var(--walk-beat));
+}
+
+/* Trace entries appear in the beat of their step. */
+.graveyard-walk .trace-list__item {
+  animation: walk-fade var(--walk-beat) ease-out backwards;
+  animation-delay: calc(var(--walk-step) * var(--walk-beat));
+}
+
+/* The outcome message, the dead step panel and the ghost nodes. */
+.graveyard-walk .walk-in {
+  animation: walk-fade var(--walk-beat) ease-out backwards;
+  animation-delay: calc(var(--walk-step) * var(--walk-beat));
+}
+
+/* From the not yet reached look: the plain headstone, before it takes its state. */
+@keyframes walk-stone {
+  from {
+    fill: var(--color-headstone);
+    stroke: var(--color-headstone-top);
+    opacity: 1;
+  }
+}
+
+@keyframes walk-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes walk-thread {
+  from {
+    clip-path: inset(-2px -4px 100% -4px);
+  }
+}
+
+@keyframes walk-fade {
+  from {
+    opacity: 0;
+  }
+}

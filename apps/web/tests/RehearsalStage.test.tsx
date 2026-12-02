@@ -115,3 +115,114 @@ describe("RehearsalStage accessible state", () => {
     }
   });
 });
+
+function beat(el: Element | null | undefined): string {
+  if (!(el instanceof HTMLElement)) throw new Error("expected an element");
+  return el.style.getPropertyValue("--walk-step");
+}
+
+function runLongRunbook(): SessionState {
+  const text = Array.from(
+    { length: 12 },
+    (_, i) => `## Step ${String(i + 1)}\n\nDo thing ${String(i + 1)}.\n`
+  ).join("\n");
+  let s = reduce(initialState, { type: "SET_RAW_TEXT", text });
+  s = reduce(s, { type: "SUBMIT_IMPORT" });
+  s = reduce(s, { type: "ACCEPT_ALL_PROPOSALS" });
+  s = reduce(s, { type: "ADVANCE_TO_SCENARIO" });
+  s = reduce(s, { type: "RUN_REHEARSAL" });
+  return s;
+}
+
+describe("RehearsalStage walk (completed)", () => {
+  it("has no walk class unless the walk is asked for", () => {
+    const state = runToCompletion();
+    const { container } = render(
+      <RehearsalStage dispatch={vi.fn()} state={state} onAnnounce={vi.fn()} />
+    );
+    expect(container.firstElementChild?.classList.contains("rehearsal-stage")).toBe(true);
+    expect(container.firstElementChild?.classList.contains("graveyard-walk")).toBe(false);
+  });
+
+  it("sets the walk class on the stage root when the walk is on", () => {
+    const state = runToCompletion();
+    const { container } = render(
+      <RehearsalStage dispatch={vi.fn()} state={state} onAnnounce={vi.fn()} walk />
+    );
+    expect(container.firstElementChild?.classList.contains("graveyard-walk")).toBe(true);
+  });
+
+  it("walks the stones in order, draws each thread with the stone below it, then shows the outcome", () => {
+    const state = runToCompletion();
+    const n = state.history[0]?.steps.length ?? -1;
+    expect(n).toBeGreaterThan(2);
+    const { container } = render(
+      <RehearsalStage dispatch={vi.fn()} state={state} onAnnounce={vi.fn()} walk />
+    );
+    const markers = Array.from(container.querySelectorAll(".step-marker"));
+    expect(markers.map(beat)).toEqual(Array.from({ length: n }, (_, i) => String(i)));
+    const threads = Array.from(container.querySelectorAll(".thread-line"));
+    expect(threads.map(beat)).toEqual(Array.from({ length: n - 1 }, (_, i) => String(i + 1)));
+    const outcome = container.querySelector(".rehearsal-stage__outcome");
+    expect(outcome?.classList.contains("walk-in")).toBe(true);
+    expect(beat(outcome)).toBe(String(n));
+  });
+
+  it("gives each trace entry the beat of its step, in order", () => {
+    const state = runToCompletion();
+    const { container } = render(
+      <RehearsalStage dispatch={vi.fn()} state={state} onAnnounce={vi.fn()} walk />
+    );
+    const items = Array.from(container.querySelectorAll(".trace-list__item"));
+    expect(items).toHaveLength(state.history[0]?.trace.entries.length ?? -1);
+    const beats = items.map((li) => Number(beat(li)));
+    expect(beats[0]).toBe(0);
+    expect(beats).toEqual([...beats].sort((a, b) => a - b));
+  });
+
+  it("has the outcome text, the labels and the announcement at once", () => {
+    const state = runToCompletion();
+    const onAnnounce = vi.fn();
+    render(<RehearsalStage dispatch={vi.fn()} state={state} onAnnounce={onAnnounce} walk />);
+    expect(screen.getByText(/All steps completed/i)).toBeDefined();
+    expect(screen.getAllByRole("img", { name: /\(passed\)/ }).length).toBeGreaterThan(0);
+    expect(onAnnounce).toHaveBeenCalledTimes(1);
+  });
+
+  it("shortens the beat for a long runbook so the whole walk stays within about 4 seconds", () => {
+    const state = runLongRunbook();
+    expect(state.history[0]?.steps).toHaveLength(12);
+    const { container } = render(
+      <RehearsalStage dispatch={vi.fn()} state={state} onAnnounce={vi.fn()} walk />
+    );
+    const beatMs = Number(
+      (container.firstElementChild as HTMLElement).style.getPropertyValue("--walk-beat").replace("ms", "")
+    );
+    // 12 stones and the outcome make 13 beats.
+    expect(beatMs).toBe(307);
+    expect(beatMs * 13).toBeLessThanOrEqual(4000);
+  });
+
+  it("keeps the full 650ms beat for a short runbook", () => {
+    const state = runToCompletion();
+    const { container } = render(
+      <RehearsalStage dispatch={vi.fn()} state={state} onAnnounce={vi.fn()} walk />
+    );
+    const n = state.history[0]?.steps.length ?? 0;
+    const expected = Math.min(650, Math.floor(4000 / (n + 1)));
+    expect((container.firstElementChild as HTMLElement).style.getPropertyValue("--walk-beat")).toBe(
+      `${String(expected)}ms`
+    );
+  });
+});
+
+describe("RehearsalStage announcement sentence", () => {
+  it("announces a blocked run with the step number", () => {
+    const state = runToBlock();
+    const onAnnounce = vi.fn();
+    render(<RehearsalStage dispatch={vi.fn()} state={state} onAnnounce={onAnnounce} />);
+    expect(onAnnounce).toHaveBeenCalledWith(
+      "Rehearsal blocked at step 3, Obtain flush permission from the on-call lead. 1 missing dependency."
+    );
+  });
+});

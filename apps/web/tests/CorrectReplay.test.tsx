@@ -93,7 +93,9 @@ describe("correct and replay through the app", () => {
     expect(screen.getByRole("heading", { name: /This is where it stops/i })).toBeDefined();
     expect(stepTitle()).toBe("Authorise the flush");
     expect(ghostNames()).toEqual(["second-reader-named"]);
-    expect(text(".dead-step-stage__step-info")).toContain("1 missing dependency");
+    expect(text(".dead-step-stage__step-info")).toMatch(
+      /^Step 3, Authorise the flush \(lines \d+-\d+\), could not proceed\. 1 missing dependency\.$/
+    );
     const revision2 = barRevision();
     expect(revision2).not.toBe(revision1);
     expect(historyButtons()).toHaveLength(2);

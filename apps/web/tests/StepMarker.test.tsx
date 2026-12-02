@@ -45,6 +45,30 @@ describe("StepMarker", () => {
   });
 });
 
+describe("StepMarker walk", () => {
+  it("carries its beat as a number custom property in the style attribute", () => {
+    render(<StepMarker index={2} title="Open the gate" state="completed" walkStep={5} />);
+    const marker = screen.getByRole("img", { name: /Open the gate/ });
+    expect((marker as HTMLElement).style.getPropertyValue("--walk-step")).toBe("5");
+    expect(marker.getAttribute("style")).not.toMatch(/#|rgb|hsl/);
+  });
+
+  it("sets no inline style when it has no beat", () => {
+    render(<StepMarker index={2} title="Open the gate" state="default" />);
+    expect(screen.getByRole("img", { name: /Open the gate/ }).hasAttribute("style")).toBe(false);
+  });
+
+  it("draws the crack as a pathLength 1 stroke, so one dash is the whole crack", () => {
+    const { container } = render(<StepMarker index={1} title="Gate" state="blocked" walkStep={2} />);
+    expect(container.querySelector(".step-marker__crack")?.getAttribute("pathLength")).toBe("1");
+  });
+
+  it("keeps the label text in the DOM whatever the beat", () => {
+    render(<StepMarker index={4} title="Gate" state="not-reached" walkStep={9} />);
+    expect(screen.getByText("Not reached")).toBeDefined();
+  });
+});
+
 describe("StepMarker.css", () => {
   it("brightens the default border to thread-active on hover", () => {
     expect(stepMarkerCss).toMatch(

@@ -1,5 +1,6 @@
 import "./StepMarker.css";
 import { STONE_PATH } from "./stonePath.js";
+import { walkStepStyle } from "./walkPlan.js";
 import {
   NOT_REACHED,
   BLOCKED_HERE,
@@ -16,6 +17,8 @@ interface StepMarkerProps {
   index: number;
   title: string;
   state: StepMarkerState;
+  /** Beat of this stone in the rehearsal walk, set as the --walk-step custom property. */
+  walkStep?: number;
 }
 
 function stateLabel(state: StepMarkerState): string | null {
@@ -43,11 +46,12 @@ function visibleLabel(state: StepMarkerState): string | null {
 // carried as text: in the aria-label for every state, and as visible text under the
 // stone for blocked and not reached. The stone is not interactive, so it is not
 // focusable. Colours come from the CSS class, never from inline values.
-export function StepMarker({ index, title, state }: StepMarkerProps): JSX.Element {
+export function StepMarker({ index, title, state, walkStep }: StepMarkerProps): JSX.Element {
   const label = visibleLabel(state);
   return (
     <div
       className={`step-marker step-marker--${state}`}
+      style={walkStep === undefined ? undefined : walkStepStyle(walkStep)}
       role="img"
       aria-label={STEP_MARKER_ARIA(index, title, stateLabel(state))}
     >
@@ -61,7 +65,11 @@ export function StepMarker({ index, title, state }: StepMarkerProps): JSX.Elemen
       >
         <path className="step-marker__stone" d={STONE_PATH} />
         {state === "blocked" && (
-          <path className="step-marker__crack" d="M24,10 L20,28 L26,28 L18,52" />
+          <path
+            className="step-marker__crack"
+            d="M24,10 L20,28 L26,28 L18,52"
+            pathLength="1"
+          />
         )}
         <text className="step-marker__index" x="24" y="38" textAnchor="middle">
           {String(index)}

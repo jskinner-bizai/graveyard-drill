@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import "./RehearsalStage.css";
+import "../styles/walk.css";
 import { LanternBadge } from "../components/LanternBadge.js";
 import { Legend } from "../components/Legend.js";
 import { StepMarker } from "../components/StepMarker.js";
@@ -7,6 +8,12 @@ import { ThreadLine } from "../components/ThreadLine.js";
 import { TraceList } from "../components/TraceList.js";
 import { ReportPanel } from "../components/ReportPanel.js";
 import { RunHistory } from "../components/RunHistory.js";
+import {
+  entryWalkStep,
+  planWalk,
+  walkBeatStyle,
+  walkStepStyle,
+} from "../components/walkPlan.js";
 import {
   REHEARSAL_HEADING,
   REHEARSAL_COMPLETED,
@@ -27,6 +34,11 @@ interface RehearsalStageProps {
   dispatch: (a: Action) => void;
   state: SessionState;
   onAnnounce: (msg: string) => void;
+  /**
+   * True when the rehearsal walk plays: the latest run, shown for the first time.
+   * App decides this. Without it the final state is shown at once.
+   */
+  walk?: boolean;
 }
 
 function threadStateForIndex(
@@ -55,7 +67,12 @@ function markerStateForIndex(
   return "not-reached";
 }
 
-export function RehearsalStage({ dispatch, state, onAnnounce }: RehearsalStageProps): JSX.Element {
+export function RehearsalStage({
+  dispatch,
+  state,
+  onAnnounce,
+  walk = false,
+}: RehearsalStageProps): JSX.Element {
   const entry = selectViewedEntry(state);
   const lanternTarget = selectLanternTarget(state);
 
@@ -69,7 +86,9 @@ export function RehearsalStage({ dispatch, state, onAnnounce }: RehearsalStagePr
       const n = blockedAt.missingDependencies.length;
       const stepEntry = trace.entries.find((e) => e.stepId === blockedAt.stepId);
       const title = stepEntry?.stepTitle ?? blockedAt.stepId;
-      onAnnounce(ANNOUNCE_BLOCKED(title, n));
+      // The engine guarantees the blocked step is one of the run's steps.
+      const idx = entry.steps.findIndex((s) => s.id === blockedAt.stepId);
+      onAnnounce(ANNOUNCE_BLOCKED(idx >= 0 ? idx + 1 : 1, title, n));
     } else {
       onAnnounce(ANNOUNCE_COMPLETED(entry.steps.length));
     }
@@ -94,8 +113,18 @@ export function RehearsalStage({ dispatch, state, onAnnounce }: RehearsalStagePr
   const latestEntry = state.history[state.history.length - 1];
   const latestRunNumber = latestEntry !== undefined ? latestEntry.runNumber : null;
 
+  // The walk: every animated element carries its beat as a custom property. The
+  // elements below are keyed by run number so a new run starts its walk again.
+  const plan = planWalk(entry.steps.length, blockedIdx);
+  const stepIds = entry.steps.map((s) => s.id);
+  const traceSteps = trace.entries.map((e) => entryWalkStep(plan, stepIds, e.stepId));
+  const runKey = `run-${String(entry.runNumber)}`;
+
   return (
-    <div className="rehearsal-stage">
+    <div
+      className={walk ? "rehearsal-stage graveyard-walk" : "rehearsal-stage"}
+      style={walkBeatStyle(plan)}
+    >
       <h2 className="stage-heading">{REHEARSAL_HEADING}</h2>
 
       {isViewingOlder && (
@@ -115,7 +144,9 @@ export function RehearsalStage({ dispatch, state, onAnnounce }: RehearsalStagePr
       )}
 
       <div
-        className={`rehearsal-stage__outcome rehearsal-stage__outcome--${isBlocked ? "blocked" : "completed"}`}
+        key={`outcome-${runKey}`}
+        className={`rehearsal-stage__outcome rehearsal-stage__outcome--${isBlocked ? "blocked" : "completed"} walk-in`}
+        style={walkStepStyle(plan.tailStep)}
       >
         {isBlocked ? REHEARSAL_BLOCKED : REHEARSAL_COMPLETED}
       </div>
@@ -123,15 +154,21 @@ export function RehearsalStage({ dispatch, state, onAnnounce }: RehearsalStagePr
       <p className="rehearsal-stage__disclaimer">{REHEARSAL_DISCLAIMER}</p>
 
       <div className="graveyard-layout">
-        <div className="graveyard-layout__path">
+        <div key={`path-${runKey}`} className="graveyard-layout__path">
           {entry.steps.map((step, i) => {
             const markerState = markerStateForIndex(i, blockedIdx, trace.outcome);
             return (
               <div key={step.id}>
-                <StepMarker index={i + 1} title={step.title} state={markerState} />
+                <StepMarker
+                  index={i + 1}
+                  title={step.title}
+                  state={markerState}
+                  walkStep={plan.stoneSteps[i] ?? 0}
+                />
                 {i < entry.steps.length - 1 && (
                   <ThreadLine
                     state={threadStateForIndex(i, entry.steps.length, blockedIdx)}
+                    walkStep={plan.threadSteps[i] ?? 0}
                   />
                 )}
               </div>
@@ -141,7 +178,7 @@ export function RehearsalStage({ dispatch, state, onAnnounce }: RehearsalStagePr
 
         <div className="graveyard-layout__detail">
           <Legend />
-          <TraceList entries={trace.entries} />
+          <TraceList key={`trace-${runKey}`} entries={trace.entries} walkSteps={traceSteps} />
 
           <div className="rehearsal-stage__actions">
             <button

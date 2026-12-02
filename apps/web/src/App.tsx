@@ -38,6 +38,24 @@ export default function App(): JSX.Element {
   const [liveText, setLiveText] = useState("");
   const mainRef = useRef<HTMLElement>(null);
 
+  // The rehearsal walk plays for the latest run when it is first shown, and not again
+  // when the user opens an earlier run and comes back. walkRun is the run number whose
+  // walk is live. It is set when a new run appears and cleared as soon as an earlier
+  // run is opened, so returning to the latest run finds it cleared. This is derived
+  // during render from the history length and viewingRun, so no effect or timer is
+  // involved and there is no new reducer state. The stages key their animated parts by
+  // run number, so a Replay starts a fresh walk.
+  const latestRun = state.history.length;
+  const [seenRun, setSeenRun] = useState(0);
+  const [walkRun, setWalkRun] = useState<number | null>(null);
+  if (latestRun !== seenRun) {
+    setSeenRun(latestRun);
+    setWalkRun(latestRun > 0 ? latestRun : null);
+  } else if (state.viewingRun !== null && walkRun !== null) {
+    setWalkRun(null);
+  }
+  const walking = walkRun !== null && walkRun === latestRun && state.viewingRun === null;
+
   // Move focus to the stage heading when the screen changes: a new stage, or a new
   // run on the same stage (Replay). The first render is left alone so the skip link
   // stays the first tab stop. Comparing against the previous key (not a first-run
@@ -77,9 +95,19 @@ export default function App(): JSX.Element {
         const showDeadStep =
           viewed !== null ? viewed.trace.outcome === "blocked" : state.stage === "dead-step";
         return showDeadStep ? (
-          <DeadStepStage dispatch={dispatch} state={state} onAnnounce={handleAnnounce} />
+          <DeadStepStage
+            dispatch={dispatch}
+            state={state}
+            onAnnounce={handleAnnounce}
+            walk={walking}
+          />
         ) : (
-          <RehearsalStage dispatch={dispatch} state={state} onAnnounce={handleAnnounce} />
+          <RehearsalStage
+            dispatch={dispatch}
+            state={state}
+            onAnnounce={handleAnnounce}
+            walk={walking}
+          />
         );
       }
       default: {

@@ -167,3 +167,97 @@ describe("App: history navigation", () => {
     expect(screen.queryByText(/Viewing run 1/i)).toBeNull();
   });
 });
+
+async function runCacheFlushToDeadStep(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  await user.click(screen.getByRole("button", { name: /Load cache-flush-drill/i }));
+  await user.click(screen.getByRole("button", { name: /Review steps/i }));
+  await user.click(screen.getByRole("button", { name: /Accept all proposed/i }));
+  await user.click(screen.getByRole("button", { name: /Start scenario/i }));
+  await user.click(screen.getByRole("button", { name: /Run rehearsal/i }));
+}
+
+function deadStepRoot(): Element {
+  const root = document.querySelector(".dead-step-stage");
+  if (root === null) throw new Error("the dead step screen is not shown");
+  return root;
+}
+
+describe("App: dead step sentences", () => {
+  it("reads the step number and the title in the screen text and in the live region", async () => {
+    const user = userEvent.setup();
+    await runCacheFlushToDeadStep(user);
+
+    expect(document.querySelector(".dead-step-stage__step-info")?.textContent).toBe(
+      "Step 3, Obtain flush permission from the on-call lead (lines 33-39), could not proceed. 1 missing dependency."
+    );
+    const live = document.querySelector("[role='status'][aria-live='polite']");
+    expect(live?.textContent).toBe(
+      "Rehearsal blocked at step 3, Obtain flush permission from the on-call lead. 1 missing dependency."
+    );
+  });
+});
+
+describe("App: rehearsal walk", () => {
+  it("plays for the latest run when it is first shown, not for an earlier run or the return to latest", async () => {
+    const user = userEvent.setup();
+    await runCacheFlushToDeadStep(user);
+
+    // Run 1 has just been produced: the walk plays.
+    expect(deadStepRoot().classList.contains("graveyard-walk")).toBe(true);
+
+    // Replay makes run 2, which walks too.
+    await user.click(screen.getByRole("button", { name: "Replay" }));
+    expect(deadStepRoot().classList.contains("graveyard-walk")).toBe(true);
+
+    // Opening an earlier run shows its final state with no walk.
+    await user.click(screen.getByRole("button", { name: /^Run 1:/ }));
+    expect(screen.getByText(/Viewing run 1/i)).toBeDefined();
+    expect(deadStepRoot().classList.contains("graveyard-walk")).toBe(false);
+
+    // Coming back to the latest run does not play it again.
+    await user.click(screen.getByRole("button", { name: /Back to latest run/i }));
+    expect(screen.queryByText(/Viewing run 1/i)).toBeNull();
+    expect(deadStepRoot().classList.contains("graveyard-walk")).toBe(false);
+
+    // A new run walks again.
+    await user.click(screen.getByRole("button", { name: "Replay" }));
+    expect(deadStepRoot().classList.contains("graveyard-walk")).toBe(true);
+  });
+
+  it("plays on the completed screen too", async () => {
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /Load db-failover-drill/i }));
+    await user.click(screen.getByRole("button", { name: /Review steps/i }));
+    await user.click(screen.getByRole("button", { name: /Accept all proposed/i }));
+    await user.click(screen.getByRole("button", { name: /Start scenario/i }));
+    await user.click(screen.getByRole("button", { name: /Run rehearsal/i }));
+
+    const root = document.querySelector(".rehearsal-stage");
+    expect(root?.classList.contains("graveyard-walk")).toBe(true);
+    expect(screen.getByText(/All steps completed/i)).toBeDefined();
+  });
+
+  it("does not wait for the walk: the heading has focus and the live region is filled at once", async () => {
+    const user = userEvent.setup();
+    await runCacheFlushToDeadStep(user);
+
+    expect(deadStepRoot().classList.contains("graveyard-walk")).toBe(true);
+    const heading = screen.getByRole("heading", { level: 2, name: /This is where it stops/i });
+    expect(document.activeElement).toBe(heading);
+    const live = document.querySelector("[role='status'][aria-live='polite']");
+    expect(live?.textContent ?? "").toMatch(/^Rehearsal blocked at step 3,/);
+  });
+
+  it("leaves every control reachable by keyboard while the walk is on", async () => {
+    const user = userEvent.setup();
+    await runCacheFlushToDeadStep(user);
+    expect(deadStepRoot().classList.contains("graveyard-walk")).toBe(true);
+
+    for (const name of [/Edit runbook/i, /Edit dependencies/i, "Replay", /Export report/i, /Copy report/i]) {
+      const button = screen.getByRole("button", { name });
+      button.focus();
+      expect(document.activeElement).toBe(button);
+    }
+    expect(document.querySelectorAll('[tabindex]:not([tabindex="-1"])')).toHaveLength(0);
+  });
+});

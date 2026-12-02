@@ -1,5 +1,6 @@
 import "./ImportStage.css";
 import type { ChangeEvent } from "react";
+import { parseRunbook } from "@graveyard-drill/engine";
 import { LanternBadge } from "../components/LanternBadge.js";
 import {
   IMPORT_HEADING,
@@ -10,6 +11,7 @@ import {
   IMPORT_BTN_DB,
   IMPORT_REVISION,
   IMPORT_STEP_COUNT,
+  IMPORT_TEXT_CHANGED,
 } from "../copy.js";
 import { selectLanternTarget } from "../session/selectors.js";
 import type { Action, SessionState } from "../session/types.js";
@@ -22,6 +24,12 @@ interface ImportStageProps {
 export function ImportStage({ dispatch, state }: ImportStageProps): JSX.Element {
   const lanternTarget = selectLanternTarget(state);
   const isEmpty = state.rawText.trim().length === 0;
+
+  // The revision id is a hash of the document text, so the text in the box is the text
+  // of the shown revision exactly when parsing it gives the same id. parseRunbook is a
+  // pure engine function, and the reducer calls it the same way.
+  const textChanged =
+    state.parsed !== null && parseRunbook(state.rawText).revisionId !== state.parsed.revisionId;
 
   function handleTextChange(e: ChangeEvent<HTMLTextAreaElement>): void {
     dispatch({ type: "SET_RAW_TEXT", text: e.target.value });
@@ -97,8 +105,14 @@ export function ImportStage({ dispatch, state }: ImportStageProps): JSX.Element 
 
       {state.parsed !== null && (
         <div className="import-stage__meta">
-          <span>{IMPORT_REVISION(state.parsed.revisionId)}</span>
-          <span>{IMPORT_STEP_COUNT(state.parsed.steps.length)}</span>
+          {textChanged ? (
+            <span>{IMPORT_TEXT_CHANGED(state.parsed.revisionId)}</span>
+          ) : (
+            <>
+              <span>{IMPORT_REVISION(state.parsed.revisionId)}</span>
+              <span>{IMPORT_STEP_COUNT(state.parsed.steps.length)}</span>
+            </>
+          )}
         </div>
       )}
     </div>

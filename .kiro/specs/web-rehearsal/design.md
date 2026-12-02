@@ -47,11 +47,15 @@ apps/web/
       SceneHeader.tsx       inline SVG graveyard header scene
       sceneGeometry.ts      numbers behind the header scene: stones, moon, tree, fence
       stonePath.ts          the one arched stone outline, shared by StepMarker and the scene
+      walkPlan.ts           pure: the beat of every stone, thread and trace entry in the rehearsal walk
     styles/
       tokens.css            CSS custom properties: palette, type scale, spacing
       tokens.ts             TypeScript table of palette pairs; source of truth for contrast tests
       global.css            resets, font stacks, base layout
       reduced-motion.css    @media (prefers-reduced-motion: reduce) overrides
+      walk.css              the rehearsal walk: four keyframes and the rules that use them
+  public/
+    favicon.svg             page icon, the one file outside the token files with raw colour values
   tests/
     session.test.ts         reducer + selectors, no DOM, plus the correct and replay case
     extractor.test.ts       property tests with fast-check
@@ -83,6 +87,10 @@ apps/web/
                             with tokens.ts
     readSource.ts           reads CSS and TSX source from disk with node:fs; Vitest returns an
                             empty string for CSS imported with ?raw
+    walkPlan.test.ts        beat numbers, the 650ms beat, the 4 second cap
+    walkCss.test.ts         walk.css rules: scoped under the walk class, fill mode backwards,
+                            delay by calc, only paint properties, no timer in the source
+    favicon.test.ts         favicon file, its colours copied from tokens.css, the link in index.html
 ```
 
 ---
@@ -782,6 +790,144 @@ the next action is still marked.
 
 ---
 
+## Rehearsal walk
+
+Both result screens (completed and dead step) show the run as a walk when a run that
+was just produced is shown. The idea of the product is a walk along a path that stops
+where the thread breaks, so the screen shows it. The walk is CSS only: no timers, no
+state machine, no script animation, and no new reducer state. `selectors.ts`,
+`reducer.ts` and `types.ts` are unchanged.
+
+### Beats
+
+One beat is 650ms (`WALK_BEAT_MS`). The whole walk is capped at 4000ms
+(`WALK_CAP_MS`). `planWalk(stepCount, blockedIdx)` in `components/walkPlan.ts` is pure
+and returns the beat of every element:
+
+```
+beats    = number of beat slots the walk takes
+beatMs   = max(1, min(650, floor(4000 / beats)))     so beatMs * beats <= 4000
+```
+
+With n steps and, for a blocked run, k the 0-based index of the blocked step:
+
+| Element | Completed run | Blocked run |
+|---------|---------------|-------------|
+| Stone i | beat i | beat i for i up to k, beat k+2 for the stones after the blocked one |
+| Thread below stone i | beat i+1 (with the stone under it) | beat i+1 for i below k, beat k+1 for the snapped thread, beat k+2 after it |
+| Trace entries of step i | beat i | beat i (the entries of the blocked step are at beat k) |
+| Crack and "Blocked here." label | none | beat k+1 (the stone beat plus one) |
+| Frayed ends of the snapped thread | none | half a beat after the thread starts |
+| Outcome message | beat n | none |
+| Dead step panel and ghost nodes | none | beat k+2 |
+| Total beats | n + 1 | k + 3 |
+
+A 12 step completed runbook has 13 beats, so the beat is 307ms and the walk takes 3.99
+seconds. A 4 step runbook blocked at step 3 has 5 beats at 650ms, 3.25 seconds.
+
+### How it is built
+
+- Every animated element carries its beat as a number custom property in its style
+  attribute: `--walk-step: 3`. It is a number, not a colour and not a time. The stage
+  root carries `--walk-beat: 650ms` (the length of one beat). `walkStepStyle` and
+  `walkBeatStyle` in `walkPlan.ts` build both.
+- `styles/walk.css` has four keyframes, `walk-stone`, `walk-draw`, `walk-thread` and
+  `walk-fade`. Each has only a `from` block, so the animation ends on the element's
+  resting style. Every `animation` declaration uses fill mode `backwards` and takes its
+  duration from `--walk-beat`. Every `animation-delay` is
+  `calc(var(--walk-step) * var(--walk-beat))`, with `+ 1` or `+ 0.5` inside the first
+  factor for the crack, the "Blocked here." label and the frayed ends.
+- The resting style of every element is its final state, in the component's own CSS.
+  The keyframes animate from the not yet reached look to it: `walk-stone` from the plain
+  headstone colours (`--color-headstone`, `--color-headstone-top`), `walk-draw` from a
+  hidden crack (`stroke-dashoffset: 1` on a `pathLength="1"` path), `walk-thread` from
+  a clip that hides the thread from the bottom up so it grows downward, `walk-fade`
+  from opacity 0. The threads after the blocked stone fade in instead of drawing. No
+  new colour is introduced: `walk.css` uses two existing tokens and no colour literal.
+- Every rule in `walk.css` is scoped under `.graveyard-walk`. With the class absent, the
+  stage shows its final state at once and the custom properties are inert.
+- Only paint properties change (`fill`, `stroke`, `opacity`, `stroke-dashoffset`,
+  `clip-path`). Nothing sets `display`, `visibility`, `pointer-events` or `tabindex`,
+  so nothing becomes unreachable by keyboard while it fades in. No control sits inside
+  an animated element.
+- Everything is in the DOM from the first render. The text, the aria labels, the
+  live region announcement and the focus move to the stage heading happen at once and
+  do not wait for the walk.
+- Under `prefers-reduced-motion: reduce` the global rule in `reduced-motion.css` sets
+  `animation: none !important` on every element, so there is no walk and the final state
+  shows immediately. `walk.css` has no `!important`, and `accessibility.test.tsx` names
+  the four new keyframes.
+
+### When it plays: the decision
+
+The walk plays for the latest run when it is first shown. It does not play again when
+the user opens an earlier run from the history or comes back to the latest one.
+
+Decision: `App` keeps two pieces of local state, `seenRun` (the history length last
+rendered) and `walkRun` (the run number whose walk is live). It derives them during
+render, with no effect and no timer:
+
+- when the history length changes (a new run, including Replay), `walkRun` becomes the
+  new run number;
+- when `viewingRun` is non-null (an earlier run is open), `walkRun` is cleared.
+
+`App` passes `walk = walkRun === latestRun && viewingRun === null` to `RehearsalStage`
+and `DeadStepStage`, which add the class `graveyard-walk` to their root. Returning to
+the latest run finds `walkRun` cleared, so the class stays off and nothing replays.
+
+Why not component local state: `App` swaps `DeadStepStage` and `RehearsalStage` by the
+outcome of the viewed run, so opening a completed run from a blocked one unmounts one
+stage and mounts the other. Local state in a stage would reset on that swap and the walk
+would play again on the way back. State in `App` outlives the swap.
+
+A Replay on the same stage needs a fresh walk, and the class on the root does not
+change between run 1 and run 2. The animated parts (the path column, the trace list,
+the outcome message, the dead step panel and the ghost block) are keyed by run number,
+so a new run remounts them and their animations start again. The history list, the
+report panel and the buttons are not keyed, so the button the user clicked keeps keyboard
+focus.
+
+### Tests
+
+jsdom does not run CSS animations. Tests check the classes, the custom properties, the
+DOM order and the CSS text, not timing: `walkPlan.test.ts`, `walkCss.test.ts`,
+`DeadStepStage.test.tsx`, `RehearsalStage.test.tsx`, `StepMarker.test.tsx`,
+`ThreadLine.test.tsx`, `TraceList.test.tsx`, `App.test.tsx` and `accessibility.test.tsx`.
+
+---
+
+## Small screen and screen text rules
+
+- Trace list at narrow widths: below 560px (`max-width: 559px`) a trace entry wraps, and
+  the dependency tag takes a full row (`flex: 0 0 100%`) under the title. The title
+  keeps `flex: 1` and `min-width: 0`, so it has the whole row next to the label chip and
+  wraps at spaces. Above 560px the tag stays next to the title. The tag may break a long
+  name (`overflow-wrap: anywhere`).
+- Review screen: a dependency group label (`Proposed`, `Confirmed`) shows only when the
+  group holds at least one dependency. The `Proposed` group lists the proposals that are
+  not yet confirmed, so after "Accept all proposed" a step card shows no `Proposed`
+  label above `Confirmed`.
+- Import screen: the line under the text box shows the revision id and the step count
+  of the last parsed text only while the text in the box is the text of that revision.
+  The revision id is a hash of the document text, so the screen compares the id of
+  `parseRunbook(state.rawText)` (a pure engine call, the same one the reducer makes)
+  with `state.parsed.revisionId`. When they differ it shows `IMPORT_TEXT_CHANGED` in
+  place of both. No reducer or selector changes.
+- Dead step sentence and live region sentence: both take the 1-based step number (see
+  the announcement strings).
+
+### Favicon
+
+`apps/web/public/favicon.svg` is a small arched headstone in the night colours, linked
+from `index.html` (`<link rel="icon" type="image/svg+xml" href="/favicon.svg" />`) so
+the browser stops asking for `/favicon.ico`. A favicon cannot read CSS variables, so
+this one file may hold raw colour values, copied from `tokens.css`: `--color-bg`,
+`--color-headstone`, `--color-headstone-top` and `--color-lantern`. It lives in `public`,
+outside `src`, so `styleRules.test.ts` stays strict for everything under `src`.
+`favicon.test.ts` checks that every colour in the file appears in `tokens.css`.
+
+---
+
 ## Component specifications
 
 ### StepMarker
@@ -919,7 +1065,8 @@ An ordered list (`<ol>`) of trace entries. Each item contains:
 - The step title.
 - Optionally the dependency name and kind, in parentheses ("(resource: name)").
 
-The component takes only `entries`. It renders every entry it is given, each with its
+The component takes `entries` and an optional `walkSteps` (one beat number per entry, put
+on each item as `--walk-step`, see Rehearsal walk). It renders every entry it is given, each with its
 own badge, title and dependency, and it does not interpret them. The engine emits no
 entries for steps after the blocked step, so there is nothing to dim. A blocked step
 that has a satisfied dependency before the missing one, or two missing dependencies,
@@ -987,6 +1134,7 @@ dry: a tired, kind on-call engineer, not a product page.
 | IMPORT_BTN_DB | "Load db-failover-drill" |
 | IMPORT_REVISION | "Revision: {revisionId}" |
 | IMPORT_STEP_COUNT | "{n} step{s} found." |
+| IMPORT_TEXT_CHANGED | "The text has changed since revision {revisionId}. It will be read again on Review steps." |
 | REVIEW_HEADING | "Review steps and dependencies." |
 | REVIEW_STEP_LABEL | "Step {n}: {title} (lines {start}-{end})" |
 | REVIEW_PROPOSED | "Proposed" |
@@ -1024,7 +1172,7 @@ dry: a tired, kind on-call engineer, not a product page.
 | REHEARSAL_REPLAY_PASS | "Replay passed. No missing dependencies found. A passing rehearsal does not mean production is safe." |
 | REHEARSAL_NO_DATA | "No rehearsal data." |
 | DEAD_HEADING | "This is where it stops." |
-| DEAD_STEP_DETAIL | "Step {title} (lines {start}-{end}) could not proceed. {n} missing {dependency or dependencies}." |
+| DEAD_STEP_DETAIL | "Step {n}, {title} (lines {start}-{end}), could not proceed. {m} missing {dependency or dependencies}." |
 | DEAD_MISSING_HEADING | "Missing dependencies" |
 | DEAD_BTN_EDIT_RUNBOOK | "Edit runbook" |
 | DEAD_BTN_EDIT_DEPS | "Edit dependencies" |
@@ -1085,13 +1233,18 @@ These are injected into a `role="status"` or `role="alert"` live region.
 
 | Condition | Text |
 |-----------|------|
-| Rehearsal blocked | "Rehearsal blocked at step {title}. {n} missing {dependency or dependencies}." |
+| Rehearsal blocked | "Rehearsal blocked at step {n}, {title}. {m} missing {dependency or dependencies}." |
 | Rehearsal completed | "Rehearsal completed. All {n} steps passed." |
 | Report copied | "Report copied to clipboard." |
 | Report downloaded | "Report file downloaded." |
 
 The corresponding copy constants are `ANNOUNCE_BLOCKED`, `ANNOUNCE_COMPLETED`,
 `ANNOUNCE_COPIED`, and `ANNOUNCE_DOWNLOADED`.
+
+`DEAD_STEP_DETAIL` and `ANNOUNCE_BLOCKED` take the 1-based step number as their first
+argument. The callers (`DeadStepStage` and `RehearsalStage`) pass the index of the
+blocked step in the run's `steps` array plus one. The number is not derived from the
+step id, because the id is derived from the source line.
 
 ---
 

@@ -108,3 +108,25 @@ describe("ThreadLine", () => {
     }
   });
 });
+
+describe("ThreadLine walk", () => {
+  it("carries its beat as a number custom property on the wrapper, in every state", () => {
+    for (const state of STATES) {
+      const { container, unmount } = render(<ThreadLine state={state} walkStep={3} />);
+      const root = container.firstElementChild as HTMLElement;
+      expect(root.style.getPropertyValue("--walk-step")).toBe("3");
+      unmount();
+    }
+  });
+
+  it("sets no inline style when it has no beat", () => {
+    const { container } = render(<ThreadLine state="satisfied" />);
+    expect(container.firstElementChild?.hasAttribute("style")).toBe(false);
+  });
+
+  it("keeps the title of the snapped thread whatever the beat", () => {
+    const { container } = render(<ThreadLine state="broken" walkStep={3} />);
+    expect(container.querySelector("title")?.textContent).toBe("Blocked transition");
+    expect(container.querySelectorAll(".thread-line__fray")).toHaveLength(2);
+  });
+});
