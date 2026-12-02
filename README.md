@@ -2,6 +2,10 @@
 
 Find the dead step before the real outage.
 
+Try it in the browser: https://jskinner-bizai.github.io/graveyard-drill/
+
+Three minute demo: https://youtu.be/TGRzztcF7w4
+
 Most runbooks get written once and read properly for the first time during the incident. Graveyard Drill lets you walk one on a quiet afternoon. Paste in a Markdown runbook, confirm what each step needs, say what is true tonight, and it shows you the step where you would have got stuck, with the lines it came from.
 
 It never runs a command, never connects to anything and never calls a model. The rehearsal is a small deterministic engine. The same runbook and the same scenario give the same trace every time.
