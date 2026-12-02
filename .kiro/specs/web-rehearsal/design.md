@@ -820,7 +820,15 @@ With n steps and, for a blocked run, k the 0-based index of the blocked step:
 | Frayed ends of the snapped thread | none | half a beat after the thread starts |
 | Outcome message | beat n | none |
 | Dead step panel and ghost nodes | none | beat k+2 |
+| Result heading (`REHEARSAL_HEADING` or `DEAD_HEADING`) | beat n, with the outcome message | beat k+2, with the dead step panel |
 | Total beats | n + 1 | k + 3 |
+
+The result heading uses the same beat as the outcome message or the dead step panel,
+which is `plan.tailStep`. It has no beat of its own and no new plan field. The walk
+reaches its last stone, the snap has drawn and the panel lands in that beat, so the
+heading, the snap and the panel arrive together. Before that beat the heading is not
+visible, so the screen does not state the ending (This is where it stops.) while the
+stones are still lighting.
 
 A 12 step completed runbook has 13 beats, so the beat is 307ms and the walk takes 3.99
 seconds. A 4 step runbook blocked at step 3 has 5 beats at 650ms, 3.25 seconds.
@@ -853,6 +861,23 @@ seconds. A 4 step runbook blocked at step 3 has 5 beats at 650ms, 3.25 seconds.
 - Everything is in the DOM from the first render. The text, the aria labels, the
   live region announcement and the focus move to the stage heading happen at once and
   do not wait for the walk.
+- The result heading (the `h2` with class `stage-heading`) takes part in the walk the
+  same way the outcome message does: class `walk-in`, `--walk-step` set to
+  `plan.tailStep` through `walkStepStyle`. Only what is seen is delayed, never what is
+  rendered. The heading is never unmounted, hidden with `display` or `visibility`, or
+  given `aria-hidden`, and its text is the same from the first render. It is an `h2`
+  that `App` focuses on a stage change, and opacity does not stop an element from
+  taking focus or from being read, so the focus move and the live region work as
+  before. The heading is keyed by run number like the other animated parts, so a
+  Replay on the same stage starts its fade again. `App` finds the heading after the
+  commit, so the new element is the one that receives focus.
+- With no walk (the class `graveyard-walk` is absent: an earlier run opened from the
+  history, a return to the latest run, or no new run) no rule applies to the heading
+  and it is there at once. Under `prefers-reduced-motion: reduce` the global rule sets
+  `animation: none !important`, so the heading is there at once as well.
+- Known limit: while the heading is fading in, the focus outline on it fades with it,
+  because both are drawn at the element's opacity. The outline is fully there when the
+  walk ends, and the heading text is already in the accessibility tree.
 - Under `prefers-reduced-motion: reduce` the global rule in `reduced-motion.css` sets
   `animation: none !important` on every element, so there is no walk and the final state
   shows immediately. `walk.css` has no `!important`, and `accessibility.test.tsx` names
@@ -881,8 +906,9 @@ stage and mounts the other. Local state in a stage would reset on that swap and 
 would play again on the way back. State in `App` outlives the swap.
 
 A Replay on the same stage needs a fresh walk, and the class on the root does not
-change between run 1 and run 2. The animated parts (the path column, the trace list,
-the outcome message, the dead step panel and the ghost block) are keyed by run number,
+change between run 1 and run 2. The animated parts (the result heading, the path
+column, the trace list, the outcome message, the dead step panel and the ghost block)
+are keyed by run number,
 so a new run remounts them and their animations start again. The history list, the
 report panel and the buttons are not keyed, so the button the user clicked keeps keyboard
 focus.

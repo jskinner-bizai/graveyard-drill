@@ -177,3 +177,12 @@ disclaimer SHALL contain this sentence on one line of its own:
 title in the report SHALL use a double hyphen as a dash. The report generator in
 `packages/engine/src/report.ts` SHALL be the only place the report wording is
 written; the web app returns its output unchanged.
+
+**US-6.8:** Wherever the report names a step (every trace line and the blocked
+section) it SHALL use the step number in document order, the step title and the
+source lines, in the form `Step 3, Obtain flush permission from the on-call lead
+(lines 33-39)`, the same form the dead step sentence uses on screen. The internal step
+id (`step-<startLine>`) SHALL NOT appear anywhere in the report. The same document,
+scenario and assumptions SHALL still give the same report text. When the trace does not
+carry a value the report needs for this, the smallest value that carries it SHALL be
+added to the trace, and `runRehearsal` SHALL set it.

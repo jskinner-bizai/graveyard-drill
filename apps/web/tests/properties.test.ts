@@ -7,7 +7,7 @@ import { extractDependencies } from "../src/extractor/dependencyExtractor.js";
 import { initialState, reduce } from "../src/session/reducer.js";
 import { selectLanternTarget } from "../src/session/selectors.js";
 import { buildReportText } from "../src/report.js";
-import { parseRunbook, generateReport } from "@graveyard-drill/engine";
+import { parseRunbook, generateReport, runRehearsal } from "@graveyard-drill/engine";
 import type {
   BlockedAt,
   Dependency,
@@ -367,6 +367,35 @@ describe("PW-4 Report equality", () => {
         const text = buildReportText(entry);
         return text === buildReportText(entry) && text === generateReport(entry.trace, entry.meta);
       }),
+      { numRuns: 200 }
+    );
+  });
+
+  it("names every trace line of a real run by its place in the run, its title and its lines", () => {
+    fc.assert(
+      fc.property(
+        fc.uniqueArray(arbStep(), { selector: (s) => s.id, minLength: 0, maxLength: 5 }),
+        arbScenario(),
+        arbReportMetadata(),
+        (steps, scenario, meta) => {
+          const trace = runRehearsal(steps, scenario, "rev");
+          const text = generateReport(trace, meta);
+          const traceLines = text
+            .split("\n")
+            .filter((line) => /^\[(Observed|Assumed|Simulated|Unresolved)\s*\]/.test(line));
+          if (traceLines.length !== trace.entries.length) return false;
+          return trace.entries.every((entry, i) => {
+            const index = steps.findIndex((s) => s.id === entry.stepId);
+            const step = steps[index];
+            if (step === undefined) return false;
+            const expected =
+              `Step ${String(index + 1)}, ${step.title} ` +
+              `(lines ${String(step.sourceLines.startLine)}-${String(step.sourceLines.endLine)})`;
+            // The label is "[" + 10 padded characters + "]" and one space: 13 characters.
+            return (traceLines[i] ?? "").slice(13).startsWith(expected);
+          });
+        }
+      ),
       { numRuns: 200 }
     );
   });

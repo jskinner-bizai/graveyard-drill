@@ -94,12 +94,23 @@ export interface BlockedAt {
 // Trace
 export type TraceOutcome = "completed" | "blocked";
 
+// The part of a step a trace needs to name it. Carried on the trace so the report can
+// say "Step 3, Title (lines 33-39)" from the trace alone.
+export interface TraceStep {
+  id: string;
+  title: string;
+  sourceLines: SourceRange;
+}
+
 export interface Trace {
   revisionId: string;
   scenarioName: string;
   outcome: TraceOutcome;
   entries: TraceEntry[];
   blockedAt: BlockedAt | null;  // null iff outcome === "completed"
+  // Every step of the run in the order given, reached or not. Always set by
+  // runRehearsal. Optional in the type so a trace built by hand still types.
+  steps?: TraceStep[];
 }
 
 // Report metadata
@@ -214,6 +225,11 @@ for each step in steps (in order):
 return { revisionId, scenarioName, outcome: "completed", entries, blockedAt: null }
 ```
 
+Both returns also carry `steps`: one `{ id, title, sourceLines }` per step of the run, in
+the order given, built before the loop so a blocked trace lists the steps it did not
+reach too. It adds no decision to the rehearsal. It only lets a reader of the trace name
+a step by its position and its lines.
+
 Key properties enforced by the algorithm:
 - Strictly sequential: later steps are never visited if an earlier one blocks.
 - No side effects: the function is closed over its arguments only.
@@ -242,16 +258,14 @@ Steps   : <totalSteps>
 
 Trace:
 
-[Observed  ] step-4   "Check disk space"       (resource: disk-space-ok)
-[Assumed   ] step-4   "Check disk space"       (assumption: host-reachable)
-[Simulated ] step-4   "Check disk space"
-[Unresolved] step-9   "Restart service"        (resource: systemd-available)
+[Observed  ] Step 1, Check disk space (lines 4-11)  (resource: disk-space-ok)
+[Assumed   ] Step 1, Check disk space (lines 4-11)  (assumption: host-reachable)
+[Simulated ] Step 1, Check disk space (lines 4-11)
+[Unresolved] Step 2, Restart service (lines 42-47)  (resource: systemd-available)
 
 Blocked:
 
-Step    : step-9
-Title   : Restart service
-Lines   : 42-47
+At      : Step 2, Restart service (lines 42-47)
 Missing :
   - systemd-available (resource)
 
@@ -262,7 +276,22 @@ A passing rehearsal does not mean production is safe.
 Verify assumptions against the real environment before acting on this runbook.
 ```
 
-The underline under the title is as long as the title. When outcome is `"completed"`,
+The underline under the title is as long as the title.
+
+A step is named the same way everywhere in the report, and in the same form as the dead
+step sentence on screen: `Step N, Title (lines A-B)`. N is the position of the step in
+`trace.steps` plus one, which is its position in document order. The lines are its
+source range. The internal step id (`step-33`, built from the first source line) never
+appears in the report. In the trace lines the dependency tag is padded to start in one
+column, as wide as the longest step text. Same trace and metadata give the same text.
+
+Fallback for a trace built without `steps`, which `runRehearsal` never returns: N is the
+position of the step among the distinct steps of the entries in order of first
+appearance, which is correct because a run reaches a prefix of its steps and every
+reached step has at least one entry. The lines are shown only for the blocked step, from
+`blockedAt`, and are left out for the others.
+
+When outcome is `"completed"`,
 the `Blocked:` section is replaced with:
 
 ```

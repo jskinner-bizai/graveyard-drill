@@ -5,6 +5,7 @@ import { render, screen } from "@testing-library/react";
 import { RehearsalStage } from "../src/stages/RehearsalStage.js";
 import { initialState, reduce } from "../src/session/reducer.js";
 import { dbFailoverRaw, DB_FAILOVER_SCENARIO } from "../src/fixtures.js";
+import { REHEARSAL_HEADING } from "../src/copy.js";
 import type { SessionState } from "../src/session/types.js";
 
 function runToCompletion(): SessionState {
@@ -178,6 +179,34 @@ describe("RehearsalStage walk (completed)", () => {
     const beats = items.map((li) => Number(beat(li)));
     expect(beats[0]).toBe(0);
     expect(beats).toEqual([...beats].sort((a, b) => a - b));
+  });
+
+  it("brings the heading in with the outcome message, one beat after the last stone", () => {
+    const state = runToCompletion();
+    const n = state.history[0]?.steps.length ?? -1;
+    const { container } = render(
+      <RehearsalStage dispatch={vi.fn()} state={state} onAnnounce={vi.fn()} walk />
+    );
+    const heading = screen.getByRole("heading", { level: 2, name: REHEARSAL_HEADING });
+    expect(heading.classList.contains("stage-heading")).toBe(true);
+    expect(heading.classList.contains("walk-in")).toBe(true);
+    expect(beat(heading)).toBe(String(n));
+    expect(beat(heading)).toBe(beat(container.querySelector(".rehearsal-stage__outcome")));
+    const markers = Array.from(container.querySelectorAll(".step-marker"));
+    expect(Number(beat(markers[n - 1]))).toBeLessThan(Number(beat(heading)));
+    // Present from the first render, first in the stage, with its text.
+    expect(container.firstElementChild?.firstElementChild).toBe(heading);
+    expect(heading.textContent).toBe(REHEARSAL_HEADING);
+  });
+
+  it("shows the heading at once when the walk is off", () => {
+    const state = runToCompletion();
+    const { container } = render(
+      <RehearsalStage dispatch={vi.fn()} state={state} onAnnounce={vi.fn()} />
+    );
+    const heading = screen.getByRole("heading", { level: 2, name: REHEARSAL_HEADING });
+    expect(container.querySelector(".graveyard-walk")).toBeNull();
+    expect(heading.closest(".graveyard-walk")).toBeNull();
   });
 
   it("has the outcome text, the labels and the announcement at once", () => {

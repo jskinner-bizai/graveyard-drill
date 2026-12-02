@@ -229,6 +229,51 @@ describe("DeadStepStage walk", () => {
     expect(beat(ghostWrapper)).toBe("4");
   });
 
+  it("brings the result heading in with the dead step panel, so the ending is not stated early", () => {
+    const state = runToDeadStep();
+    const { container } = render(
+      <DeadStepStage dispatch={vi.fn()} state={state} onAnnounce={vi.fn()} walk />
+    );
+    const heading = screen.getByRole("heading", { level: 2, name: "This is where it stops." });
+    expect(heading.classList.contains("stage-heading")).toBe(true);
+    expect(heading.classList.contains("walk-in")).toBe(true);
+    // Blocked at step 3 of 4: k is 2, so the panel and the heading are at beat k + 2.
+    const panel = container.querySelector(".dead-step-stage__detail");
+    expect(beat(heading)).toBe("4");
+    expect(beat(heading)).toBe(beat(panel));
+    expect(beat(heading)).toBe(String(planWalk(4, 2).tailStep));
+    // The stones are earlier than the heading, so the walk is on screen before it.
+    const markers = Array.from(container.querySelectorAll(".step-marker"));
+    expect(Number(beat(markers[2]))).toBeLessThan(Number(beat(heading)));
+    // It is the first element of the stage in the DOM, with its text from the first render.
+    expect(container.firstElementChild?.firstElementChild).toBe(heading);
+    expect(heading.textContent).toBe("This is where it stops.");
+  });
+
+  it("shows the heading at once when the walk is off: no walk class, so no rule applies to it", () => {
+    const state = runToDeadStep();
+    const { container } = render(
+      <DeadStepStage dispatch={vi.fn()} state={state} onAnnounce={vi.fn()} />
+    );
+    const root = container.firstElementChild;
+    expect(root?.classList.contains("graveyard-walk")).toBe(false);
+    const heading = screen.getByRole("heading", { level: 2, name: "This is where it stops." });
+    expect(root?.contains(heading)).toBe(true);
+    // Every walk.css rule is scoped under .graveyard-walk (see walkCss.test.ts).
+    expect(heading.closest(".graveyard-walk")).toBeNull();
+  });
+
+  it("gives an older run its heading at once, as it does not walk", () => {
+    let state = runToDeadStep();
+    state = reduce(state, { type: "REPLAY" });
+    state = reduce(state, { type: "SELECT_HISTORY_ENTRY", runNumber: 1 });
+    const { container } = render(
+      <DeadStepStage dispatch={vi.fn()} state={state} onAnnounce={vi.fn()} walk={false} />
+    );
+    expect(container.querySelector(".graveyard-walk")).toBeNull();
+    expect(screen.getByRole("heading", { level: 2, name: "This is where it stops." })).toBeDefined();
+  });
+
   it("gives each trace entry the beat of its step, in order", () => {
     const state = runToDeadStep();
     const { container } = render(

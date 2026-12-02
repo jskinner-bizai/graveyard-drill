@@ -8,6 +8,7 @@ import type {
   Step,
   Trace,
   TraceEntry,
+  TraceStep,
 } from "./model.js";
 
 /** Returns true if the dependency is satisfied by the scenario. */
@@ -30,6 +31,13 @@ export function runRehearsal(
 ): Trace {
   const entries: TraceEntry[] = [];
 
+  // Every step of the run, reached or not, so a reader of the trace can name a step by
+  // its position and its lines. It adds no decision to the rehearsal.
+  const traceSteps: TraceStep[] = steps.map((s) => ({
+    id: s.id,
+    title: s.title,
+    sourceLines: { startLine: s.sourceLines.startLine, endLine: s.sourceLines.endLine },
+  }));
   for (const step of steps) {
     const satisfied = step.requiredDependencies.filter((d) =>
       isSatisfied(d, scenario),
@@ -83,6 +91,7 @@ export function runRehearsal(
         outcome: "blocked",
         entries,
         blockedAt,
+        steps: traceSteps,
       };
     }
 
@@ -100,5 +109,6 @@ export function runRehearsal(
     outcome: "completed",
     entries,
     blockedAt: null,
+    steps: traceSteps,
   };
 }

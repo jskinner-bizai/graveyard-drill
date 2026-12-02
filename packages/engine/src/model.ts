@@ -94,6 +94,17 @@ export interface BlockedAt {
 // Trace
 // ============================================================
 
+/**
+ * The part of a step a trace needs to name it: its id, its title and its source lines.
+ * Carried on the trace so a reader of the trace alone (the report) can say
+ * "Step 3, Title (lines 33-39)" without the document.
+ */
+export interface TraceStep {
+  id: string;
+  title: string;
+  sourceLines: SourceRange;
+}
+
 export type TraceOutcome = "completed" | "blocked";
 
 export interface Trace {
@@ -102,6 +113,12 @@ export interface Trace {
   outcome: TraceOutcome;
   entries: TraceEntry[];
   blockedAt: BlockedAt | null;  // null iff outcome === "completed"
+  /**
+   * Every step of the run, in document order, whether it was reached or not. The step
+   * number in the report is the position in this list plus one. Always set by
+   * runRehearsal. Optional only so that a trace built by hand, without it, still types.
+   */
+  steps?: TraceStep[];
 }
 
 // ============================================================

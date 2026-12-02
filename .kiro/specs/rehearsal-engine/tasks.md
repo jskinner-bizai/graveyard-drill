@@ -260,6 +260,37 @@ colon in the title, no double hyphen dash, and the disclaimer sentence on one li
 
 ---
 
+## T-12 Name steps by number, title and lines in the report
+
+**Refs:** US-6.2, US-6.3, US-6.8
+**Goal:** the report names a step the way the dead step sentence on screen does,
+`Step 3, Obtain flush permission from the on-call lead (lines 33-39)`, and never shows
+the internal step id (`step-33`).
+
+- [x] Spec first: US-6.8 in `requirements.md`, the report output structure and the
+  `Trace.steps` note in `design.md`.
+- [x] `packages/engine/src/model.ts` and `src/index.ts`: add `TraceStep` (id, title,
+  source lines) and the optional `Trace.steps`. The trace did not carry the source
+  lines of a step that was not blocked, and the report has no other input that does.
+  This is the smallest value that carries them.
+- [x] `packages/engine/src/rehearsal.ts`: `runRehearsal` sets `steps` on every trace it
+  returns, completed or blocked, one entry per step of the run in the order given.
+- [x] `packages/engine/src/report.ts`: every trace line and the blocked section name a
+  step as `Step N, Title (lines A-B)`. N is the position of the step in `trace.steps`
+  plus one. The step id appears nowhere in the text. Same trace and metadata give the
+  same text.
+- [x] `packages/engine/tests/report.test.ts`: assert the new form on trace lines and in
+  the blocked section, that no `step-` id is in the text, the fallback for a trace
+  built without `steps`, and purity. `tests/rehearsal.test.ts`: `steps` is set, in
+  order, with the lines, on a completed and a blocked trace.
+- [x] `apps/web/tests/report.test.ts`, `apps/web/tests/smoke.test.ts` and PW-4 in
+  `apps/web/tests/properties.test.ts`: updated where they pin the old text.
+- [x] Add an entry to `docs/kiro-log.md` for this session.
+- [ ] Verify: `npm test` exits 0 at the root, `npm run typecheck` and `npm run build`
+  pass.
+
+---
+
 ## Completion checklist
 
 All tasks done when:

@@ -126,7 +126,13 @@ export function DeadStepStage({
       className={walk ? "dead-step-stage graveyard-walk" : "dead-step-stage"}
       style={walkBeatStyle(plan)}
     >
-      <h2 className="stage-heading">{DEAD_HEADING}</h2>
+      <h2
+        key={`heading-${runKey}`}
+        className="stage-heading walk-in"
+        style={walkStepStyle(plan.tailStep)}
+      >
+        {DEAD_HEADING}
+      </h2>
 
       {isViewingOlder && (
         <p className="dead-step-stage__viewing-notice">

@@ -969,3 +969,67 @@ Tests, `apps/web/tests`:
 **Not verified:** no check was run in this session. `npm run typecheck`, `npm test` and `npm run build` are to be run by the user, and the built app walked at 1280, 900 and 360 pixels wide. The Verify sub-step of T-W21 is unticked.
 
 **Checks run after this session (by hand, 2026-12-01, 10:08 PM):** the session ran from 9:53 PM to 10:06 PM. npm install ok, typecheck clean, 63 engine tests passing, 447 web tests passing, build clean, all on the first run. `dist/index.html` links `./favicon.svg` and the page no longer logs a 404. The built app was walked again in headless Chromium at 1280, 900 and 360 pixels wide: no console errors, no request leaving the page, no horizontal scroll. Frames taken from 150ms to 4500ms after Run rehearsal show the walk on the dead step screen: the stones light in order, the thread draws, the crack and the snapped thread come in at stone 3, then the panel. Also seen: the trace list at 360 pixels with the tag under the title, the review screen without the empty Proposed label, the changed-text line on the import screen. One correction to this entry: the file times show that the code files were written first (from 9:57 PM) and the three spec files after them (from 10:05 PM), so the heading Spec first gives the order of the entry, not the order of the work. A README.md was added by hand in the same commit.
+
+---
+
+## 2026-12-01 (seventh session)
+
+**Surface:** Kiro CLI chat, model Auto. No shell access in this session; every change is a static file edit. One shell call was attempted to look up two strings and was refused, so nothing from it was used. Nothing below was run.
+
+**Prompt summary:** User gave the check results for commit 390111b (2026-12-01, 10:07 PM) and two things that read like mistakes in a recording of the built app. First, on a blocked run the heading "This is where it stops." is on screen from the first frame, before the walk has lit the stones, which gives the ending away. Second, the exported report names steps by the internal id (`step-10`, `step-23`, `step-33`, `step-40`), so a reader sees steps numbered 10, 23, 33 and 40. Plus bookkeeping.
+
+**Check results received (390111b, 10:07 PM):** npm install ok, typecheck clean, 63 engine tests and 447 web tests passing, build clean. This session has not been checked. The results of `npm run typecheck`, `npm test` and `npm run build` for the files below are to be added by the user.
+
+**Spec first, then files**
+
+Spec, `.kiro/specs/web-rehearsal`:
+- `design.md`: Rehearsal walk. The beat table has a row for the result heading (beat n on a completed run, beat k+2 on a blocked run, the same beat as the outcome message or the dead step panel, `plan.tailStep`) and a paragraph on why. "How it is built" has a bullet for the heading: class `walk-in`, `--walk-step` from `plan.tailStep`, never unmounted or hidden, keyed by run number, no walk and reduced motion show it at once, and a known limit (the focus outline fades with the heading). The list of keyed parts names the heading.
+- `tasks.md`: ticked the Verify sub-step of T-W21 with the 10:07 PM results. Added T-W22 for the heading, with every sub-step ticked except Verify. I added T-W22 instead of editing T-W21, because T-W21 had to get its Verify tick and an edited task keeps an unticked Verify.
+
+Spec, `.kiro/specs/rehearsal-engine`:
+- `requirements.md`: new US-6.8 (steps named by number in document order, title and lines in the form of the dead step sentence, no internal id, same text for the same input, and the smallest trace addition when the trace lacks a value).
+- `design.md`: `TraceStep` and the optional `Trace.steps` in the types, a sentence under the `runRehearsal` algorithm, the report output structure (new trace lines, the blocked section with one `At` row), a paragraph on how a step is named and the fallback for a trace without `steps`.
+- `tasks.md`: new T-12 with its sub-steps ticked, except Verify.
+
+Source:
+- `apps/web/src/styles/walk.css`: the comment on the `.walk-in` rule names the heading and says only opacity changes. No new rule and no new keyframe.
+- `apps/web/src/stages/DeadStepStage.tsx`: the `h2` is `className="stage-heading walk-in"`, `style={walkStepStyle(plan.tailStep)}`, `key={`heading-${runKey}`}`. The text is the same from the first render.
+- `apps/web/src/stages/RehearsalStage.tsx`: the same change on its `h2`.
+- `packages/engine/src/model.ts`: new `TraceStep` (id, title, source lines) and the optional `Trace.steps`.
+- `packages/engine/src/index.ts`: exports `TraceStep`.
+- `packages/engine/src/rehearsal.ts`: `runRehearsal` sets `steps` on both returned traces, one entry per step of the run in the order given, reached or not. No rehearsal decision changed.
+- `packages/engine/src/report.ts`: rewritten around one helper that names a step. Every trace line reads `[Label     ] Step N, Title (lines A-B)` with the dependency tag after it, and the blocked section has `At      : Step 3, Obtain flush permission from the on-call lead (lines 33-39)` in place of the old `Step`, `Title` and `Lines` rows. N is the position in `trace.steps` plus one. The id is only a map key and is never written. Title, header fields, `Missing` rows and disclaimer are as they were.
+
+Tests:
+- `apps/web/tests/DeadStepStage.test.tsx`: the heading has class `walk-in` and the same beat as the panel (4 for the fixture, blocked at step 3 of 4), a later beat than the blocked stone, is the first child of the stage, has its text, and with no walk (or an older run) has no walk ancestor.
+- `apps/web/tests/RehearsalStage.test.tsx`: the heading has the beat of the outcome message (n) and a later beat than the last stone, is first in the stage, and has no walk ancestor without the walk. Imports `REHEARSAL_HEADING`.
+- `apps/web/tests/walkCss.test.ts`: the `.walk-in` rule (fade, beat length, delay by calc) and the heading markup in both stages.
+- `packages/engine/tests/report.test.ts`: rewritten. The new trace line form with exact lines, numbering in document order, the `At` row, no `step-` id in any report, the old rows gone, the fallback for a trace without `steps`, equal traces give equal text, no double hyphen.
+- `packages/engine/tests/rehearsal.test.ts`: new `trace.steps` tests (completed run, blocked run with steps after the blocked one, empty run).
+- `apps/web/tests/report.test.ts`: traces carry `steps`. The old `step-1   "Step one"` and `Lines   : 10-15` assertions are replaced by the new form, plus a no-id test.
+- `apps/web/tests/smoke.test.ts`: a new last check (item 12) on the cache flush loop. Run 1 reports `At      : Step 3, Obtain flush permission from the on-call lead (lines 33-39)` and an Unresolved line in the same form. Both reports have no `step-` id and every trace line has the form `Step N, Title (lines A-B)`.
+- `apps/web/tests/properties.test.ts`: PW-4 has a second property. For unique arbitrary steps and a scenario, the report built from a real `runRehearsal` names each trace line by index plus one, title and lines. The first PW-4 property is unchanged.
+
+**Checked against the real files, by reading:** the heading strings in `copy.ts` ("This is where it stops." and "Rehearsal trace"), the `.walk-in` rule text in `walk.css` against the new regex, the exact JSX of both headings against the new source regex in `walkCss.test.ts`, how `App.tsx` finds the heading after a commit (so the keyed element is the one that gets focus), the old report line widths against the new padding (two spaces after the step text, which is padded to the longest step text), and that no existing walk test counts `.walk-in` elements or reads `[style]` in a way the heading breaks.
+
+**Needed a trace change, as the prompt allowed:** the trace carried the source lines of the blocked step only. A trace line for any other step could not give its lines. The step number could be derived (a run reaches a prefix of its steps and every reached step has an entry), the lines could not. The smallest carrier is a list of `{ id, title, sourceLines }` on the trace, set by `runRehearsal`, and I did not put the lines on every entry. The number is the position in that list. `steps` is optional in the type so that traces built by hand in tests I did not open still compile, and the report falls back to first appearance order and gives lines only for the blocked step. If you want it required, make it required in `model.ts` and fix the tests that the typecheck lists.
+
+**Order of work, for the record:** the web spec and tasks were written before the web code. For the engine, `model.ts` and `index.ts` were edited first, then the engine spec text, then `rehearsal.ts` and `report.ts`.
+
+**Decided not to do**
+- No new keyframe, no new reducer or selector state, no timer for the heading. It reuses the `walk-fade` animation and the tail beat the panel already uses.
+- No change to `requirements.md` of web-rehearsal. US-W4.9 to US-W4.12 already describe the walk and say nothing about the heading, and you asked for design and tasks.
+- No change to the T-11 Verify sub-step in the engine `tasks.md`. It is still unticked although later checks passed. Not asked.
+- No fade delay for the focus outline. While the heading fades in, its outline fades with it. It is in the design as a known limit.
+- No change to `ReportPanel.tsx`, `report.ts` in `apps/web/src`, `copy.ts` or `App.tsx`. The web report is still the engine report unchanged.
+- The report does not list steps that were not reached. It names only steps that have trace lines.
+
+**Found and not checked**
+- I could not search the repo. Tests I did not open may pin the old report text or build a `Trace` and compare it whole: `packages/engine/tests/properties.test.ts`, `ReportPanel.test.tsx`, `CorrectReplay.test.tsx`, `session.test.ts`, the upper part of `App.test.tsx`, and `walkPlan.test.ts` (which does not use the stages). A whole-trace `toEqual` against a literal in one of them would now fail on the added `steps` field.
+- The step number in the report is the position in the run's steps. The screen uses the same position (`entry.steps` index plus one), so they agree. They would differ only if a run held steps that are not in document order, which the parser does not produce.
+- `fc.uniqueArray` with a `selector` option is used in the new PW-4 property. I believe it exists in fast-check 3.23.2. If the typecheck rejects it, replace it with `fc.array` and filter duplicates.
+- No browser view. The heading at beat k+2 comes in after the snap (beat k+1 and a half), so it lands with the panel, not with the snap itself. That follows your wording (same timing source as the panel).
+
+**Not verified:** no check was run in this session. `npm run typecheck`, `npm test` and `npm run build` are to be run by the user, and the built app walked: on a blocked run the heading should appear with the panel, and on an earlier run opened from the history it should be there at once. The Verify sub-steps of T-W22 and T-12 are unticked.
+
+**Checks run after this session (by hand, 2026-12-01, 10:40 PM):** the session ran from 10:29 PM to 10:36 PM. npm install ok, typecheck clean, 73 engine tests passing, 455 web tests passing, build clean.

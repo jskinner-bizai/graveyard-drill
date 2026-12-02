@@ -813,9 +813,42 @@ the favicon), fonts or libraries are added.
   `ImportStage.test.tsx`, `accessibility.test.tsx`, `App.test.tsx` and
   `CorrectReplay.test.tsx` are updated.
 - [x] Add an entry to `docs/kiro-log.md` for this session.
-- [ ] Verify: `npm run typecheck`, `npm test` and `npm run build` pass at the root, and
+- [x] Verify: `npm run typecheck`, `npm test` and `npm run build` pass at the root, and
   the built app is walked at 1280, 900 and 360 px wide: the walk plays on both result
   screens, not on an earlier run, and the favicon request no longer returns 404.
+  Checked by hand on 2026-12-01 at 10:07 PM, commit 390111b: npm install ok, typecheck
+  clean, 63 engine tests and 447 web tests passing, build clean.
+
+---
+
+## T-W22 The result heading arrives with the walk
+
+**Refs:** US-W4.9 to US-W4.12, design `Rehearsal walk`
+**Goal:** the heading of a result screen, "This is where it stops." on a blocked run,
+must not give the ending away while the stones are still lighting. It comes in with the
+last beat of the walk.
+
+- [x] `design.md`, Rehearsal walk: the heading row in the beat table, the heading
+  bullet in "How it is built" (same beat as the outcome message and the dead step panel,
+  `plan.tailStep`; delay what is seen, not what is rendered; keyed by run number; no
+  walk and reduced motion show it at once), the keyed parts list.
+- [x] `styles/walk.css`: the comment on the `.walk-in` rule names the heading. No new
+  keyframe and no new rule, so every rule is still scoped under `.graveyard-walk`.
+- [x] `RehearsalStage.tsx` and `DeadStepStage.tsx`: the `h2.stage-heading` gets the
+  class `walk-in`, `walkStepStyle(plan.tailStep)` and a key built from the run number.
+  The text stays in the DOM from the first render. The plan is computed before the
+  heading is rendered.
+- [x] Tests: `DeadStepStage.test.tsx` and `RehearsalStage.test.tsx` check the class,
+  the beat (equal to the panel beat and to the outcome beat), the text at once, and no
+  walk class without the walk. `walkCss.test.ts` checks the `.walk-in` rule and the
+  heading markup in both stages. The focus move and the live region with the walk on
+  are already covered by `App.test.tsx` ("does not wait for the walk") and
+  `accessibility.test.tsx` (focus on every stage change and on Replay), which are not
+  changed.
+- [x] Add an entry to `docs/kiro-log.md` for this session.
+- [ ] Verify: `npm run typecheck`, `npm test` and `npm run build` pass at the root, and
+  the built app is walked: on a blocked run the heading appears with the panel, not
+  before; on an earlier run opened from the history it is there at once.
 
 ---
 

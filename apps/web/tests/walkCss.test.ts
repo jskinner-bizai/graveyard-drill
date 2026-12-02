@@ -158,6 +158,18 @@ describe("walk: reduced motion and no script", () => {
     }
   });
 
+  it("both result stages fade their heading in with the tail beat, and only through opacity", () => {
+    expect(css).toMatch(
+      /\.graveyard-walk \.walk-in\s*\{[^}]*animation:\s*walk-fade var\(--walk-beat\) ease-out backwards;[^}]*animation-delay:\s*calc\(var\(--walk-step\) \* var\(--walk-beat\)\)/
+    );
+    for (const file of ["stages/RehearsalStage.tsx", "stages/DeadStepStage.tsx"]) {
+      const text = readSource(file);
+      expect(text, file).toContain('className="stage-heading walk-in"');
+      expect(text, file).toMatch(/key=\{`heading-\$\{runKey\}`\}/);
+      expect(text, file).toMatch(/style=\{walkStepStyle\(plan\.tailStep\)\}\s*>\s*\{(REHEARSAL|DEAD)_HEADING\}/);
+    }
+  });
+
   it("the reducer and the selectors hold no walk state", () => {
     for (const file of ["session/reducer.ts", "session/selectors.ts", "session/types.ts"]) {
       expect(readSource(file), file).not.toMatch(/walkRun|walkStep|walking|graveyard-walk|--walk/i);

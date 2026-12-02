@@ -16,6 +16,7 @@ export type {
   TraceEntry,
   TraceLabel,
   TraceOutcome,
+  TraceStep,
 } from "./model.js";
 
 // Hash utilities

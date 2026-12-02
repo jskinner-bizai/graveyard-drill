@@ -194,3 +194,34 @@ describe("P-5 counterexample: partially satisfied first step", () => {
     expect(trace.entries).toHaveLength(2);
   });
 });
+
+// The trace lists every step of the run, in order, with its lines, so the report can
+// say "Step 3, Title (lines 33-39)" from the trace alone.
+describe("trace.steps", () => {
+  const steps: Step[] = [
+    makeStep("step-1", "First step", 1),
+    makeStep("step-4", "Middle step", 4, [{ name: "missing", kind: "resource" }]),
+    makeStep("step-7", "Third step", 7),
+  ];
+
+  it("lists every step of a completed run in order, with its title and lines", () => {
+    const trace = runRehearsal([steps[0] as Step, steps[2] as Step], emptyScenario, "rev-1");
+    expect(trace.outcome).toBe("completed");
+    expect(trace.steps).toEqual([
+      { id: "step-1", title: "First step", sourceLines: { startLine: 1, endLine: 3 } },
+      { id: "step-7", title: "Third step", sourceLines: { startLine: 7, endLine: 9 } },
+    ]);
+  });
+
+  it("lists the steps after the blocked one too, so numbers follow the document", () => {
+    const trace = runRehearsal(steps, emptyScenario, "rev-1");
+    expect(trace.outcome).toBe("blocked");
+    expect(trace.steps?.map((s) => s.id)).toEqual(["step-1", "step-4", "step-7"]);
+    expect(trace.steps?.[1]?.sourceLines).toEqual({ startLine: 4, endLine: 6 });
+    expect(trace.entries.some((e) => e.stepId === "step-7")).toBe(false);
+  });
+
+  it("is empty for an empty run", () => {
+    expect(runRehearsal([], emptyScenario, "rev-1").steps).toEqual([]);
+  });
+});

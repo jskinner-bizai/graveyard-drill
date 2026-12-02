@@ -17,6 +17,7 @@ const completedTrace: Trace = {
     { label: "Simulated", stepId: "step-1", stepTitle: "Step one" },
   ],
   blockedAt: null,
+  steps: [{ id: "step-1", title: "Step one", sourceLines: { startLine: 3, endLine: 8 } }],
 };
 
 const blockedTrace: Trace = {
@@ -32,6 +33,10 @@ const blockedTrace: Trace = {
     sourceLines: { startLine: 10, endLine: 15 },
     missingDependencies: [{ name: "dep-x", kind: "resource" }],
   },
+  steps: [
+    { id: "step-1", title: "Step one", sourceLines: { startLine: 3, endLine: 9 } },
+    { id: "step-2", title: "Step two", sourceLines: { startLine: 10, endLine: 15 } },
+  ],
 };
 
 const meta: ReportMetadata = {
@@ -80,20 +85,25 @@ describe("buildReportText", () => {
     }
   });
 
-  it("lists the trace entries, with the dependency on entries that have one", () => {
+  it("lists the trace entries by step number, title and lines, with the dependency on entries that have one", () => {
     const text = buildReportText(makeEntry(blockedTrace));
-    expect(text).toContain('[Simulated ] step-1   "Step one"');
-    expect(text).toContain('[Unresolved] step-2   "Step two"');
-    expect(text).toContain("(resource: dep-x)");
+    expect(text).toContain("[Simulated ] Step 1, Step one (lines 3-9)");
+    expect(text).toMatch(
+      /^\[Unresolved\] Step 2, Step two \(lines 10-15\) +\(resource: dep-x\)$/m
+    );
   });
 
-  it("names the blocked step, its source lines and the missing dependency", () => {
+  it("never shows the internal step id", () => {
+    for (const trace of [completedTrace, blockedTrace]) {
+      expect(buildReportText(makeEntry(trace))).not.toMatch(/step-\d+/);
+    }
+  });
+
+  it("names the blocked step in the form of the dead step sentence, and the missing dependency", () => {
     const text = buildReportText(makeEntry(blockedTrace));
     expect(text).toContain("Runbook : Test Runbook");
     expect(text).toContain("Revision: def456");
-    expect(text).toContain("Step    : step-2");
-    expect(text).toContain("Title   : Step two");
-    expect(text).toContain("Lines   : 10-15");
+    expect(text).toContain("At      : Step 2, Step two (lines 10-15)");
     expect(text).toContain("  - dep-x (resource)");
   });
 

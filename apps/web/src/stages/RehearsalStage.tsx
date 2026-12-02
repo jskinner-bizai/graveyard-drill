@@ -125,7 +125,13 @@ export function RehearsalStage({
       className={walk ? "rehearsal-stage graveyard-walk" : "rehearsal-stage"}
       style={walkBeatStyle(plan)}
     >
-      <h2 className="stage-heading">{REHEARSAL_HEADING}</h2>
+      <h2
+        key={`heading-${runKey}`}
+        className="stage-heading walk-in"
+        style={walkStepStyle(plan.tailStep)}
+      >
+        {REHEARSAL_HEADING}
+      </h2>
 
       {isViewingOlder && (
         <p className="rehearsal-stage__viewing-notice">

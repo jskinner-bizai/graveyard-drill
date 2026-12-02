@@ -12,8 +12,10 @@ const completedTrace: Trace = {
     { label: "Simulated", stepId: "step-4", stepTitle: "Check disk space" },
   ],
   blockedAt: null,
+  steps: [{ id: "step-4", title: "Check disk space", sourceLines: { startLine: 4, endLine: 11 } }],
 };
 
+// Three steps in the run. The third was never reached.
 const blockedTrace: Trace = {
   revisionId: "deadbeefdeadbeef",
   scenarioName: "degraded-env",
@@ -27,6 +29,20 @@ const blockedTrace: Trace = {
     sourceLines: { startLine: 42, endLine: 47 },
     missingDependencies: [{ name: "systemd-available", kind: "resource" }],
   },
+  steps: [
+    { id: "step-1", title: "Pre-flight checks", sourceLines: { startLine: 1, endLine: 8 } },
+    { id: "step-9", title: "Restart service", sourceLines: { startLine: 42, endLine: 47 } },
+    { id: "step-48", title: "Verify the service", sourceLines: { startLine: 48, endLine: 55 } },
+  ],
+};
+
+// The same trace as a hand built one, without steps.
+const blockedTraceWithoutSteps: Trace = {
+  revisionId: blockedTrace.revisionId,
+  scenarioName: blockedTrace.scenarioName,
+  outcome: blockedTrace.outcome,
+  entries: blockedTrace.entries,
+  blockedAt: blockedTrace.blockedAt,
 };
 
 const meta: ReportMetadata = {
@@ -48,17 +64,14 @@ describe("generateReport", () => {
     expect(report).not.toContain("Blocked:");
   });
 
-  it("blocked trace contains stepId, source line range, missing dependency name and kind, disclaimer", () => {
+  it("blocked trace names the blocked step by number, title and lines, and lists the missing dependency, with the disclaimer", () => {
     const report = generateReport(blockedTrace, { ...meta, scenarioName: "degraded-env" });
-    expect(report).toContain("step-9");
-    expect(report).toContain("42");
-    expect(report).toContain("47");
-    expect(report).toContain("systemd-available");
-    expect(report).toContain("resource");
     expect(report).toContain("simulation only");
     expect(report).toContain("Blocked:");
-    expect(report).toContain("Lines   : 42-47");
+    expect(report).toContain("At      : Step 2, Restart service (lines 42-47)");
+    expect(report).toContain("Missing :");
     expect(report).toContain("  - systemd-available (resource)");
+    expect(report).toContain("systemd-available");
   });
 
   it("starts with the title, which has a colon, and an underline as long as the title", () => {
@@ -123,8 +136,65 @@ describe("generateReport", () => {
   });
 
   it("uses no double hyphen as a dash in any title, heading or separator", () => {
-    for (const trace of [completedTrace, blockedTrace]) {
+    for (const trace of [completedTrace, blockedTrace, blockedTraceWithoutSteps]) {
       expect(generateReport(trace, meta)).not.toContain("--");
     }
+  });
+});
+
+describe("generateReport: steps are named by number, title and lines", () => {
+  it("names every trace line of a completed run as Step N, Title (lines A-B), dependency after it", () => {
+    const lines = generateReport(completedTrace, meta).split("\n");
+    expect(lines).toContain(
+      "[Observed  ] Step 1, Check disk space (lines 4-11)  (resource: disk-space-ok)"
+    );
+    expect(lines).toContain(
+      "[Assumed   ] Step 1, Check disk space (lines 4-11)  (assumption: host-reachable)"
+    );
+    expect(lines).toContain("[Simulated ] Step 1, Check disk space (lines 4-11)");
+  });
+
+  it("numbers steps in document order and gives each its own lines", () => {
+    const lines = generateReport(blockedTrace, meta).split("\n");
+    expect(lines).toContain("[Simulated ] Step 1, Pre-flight checks (lines 1-8)");
+    const unresolved = lines.find((line) => line.startsWith("[Unresolved]"));
+    expect(unresolved).toMatch(
+      /^\[Unresolved\] Step 2, Restart service \(lines 42-47\) +\(resource: systemd-available\)$/
+    );
+  });
+
+  it("uses the same form as the dead step sentence on screen in the blocked section", () => {
+    const report = generateReport(blockedTrace, meta);
+    // "Step 2, Restart service (lines 42-47)" is the text of the sentence on screen, up to the comma.
+    expect(report.split("\n")).toContain("At      : Step 2, Restart service (lines 42-47)");
+  });
+
+  it("never shows the internal step id", () => {
+    for (const trace of [completedTrace, blockedTrace, blockedTraceWithoutSteps]) {
+      const report = generateReport(trace, meta);
+      expect(report).not.toMatch(/step-\d+/);
+    }
+  });
+
+  it("drops the old Step, Title and Lines rows of the blocked section", () => {
+    const report = generateReport(blockedTrace, meta);
+    expect(report).not.toMatch(/^Step {4}:/m);
+    expect(report).not.toMatch(/^Title {3}:/m);
+    expect(report).not.toMatch(/^Lines {3}:/m);
+  });
+
+  it("numbers by first appearance and gives lines only to the blocked step when the trace has no steps", () => {
+    const lines = generateReport(blockedTraceWithoutSteps, meta).split("\n");
+    expect(lines).toContain("[Simulated ] Step 1, Pre-flight checks");
+    const unresolved = lines.find((line) => line.startsWith("[Unresolved]"));
+    expect(unresolved).toMatch(
+      /^\[Unresolved\] Step 2, Restart service \(lines 42-47\) +\(resource: systemd-available\)$/
+    );
+    expect(lines).toContain("At      : Step 2, Restart service (lines 42-47)");
+  });
+
+  it("the same trace and metadata give the same text, and equal traces give equal text", () => {
+    const copy: Trace = JSON.parse(JSON.stringify(blockedTrace)) as Trace;
+    expect(generateReport(copy, meta)).toBe(generateReport(blockedTrace, meta));
   });
 });

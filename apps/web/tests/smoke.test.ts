@@ -116,5 +116,23 @@ describe("smoke: cache-flush-drill, block then correct and replay", () => {
     for (const claim of ["safe to run in production", "production-ready", "safe for production"]) {
       expect(lower).not.toContain(claim);
     }
+
+    // 12. The report names steps the way the dead step sentence does, and never by id.
+    //     Run 1 is blocked at step 3, lines 33-39 of the original document.
+    const firstReport = buildReportText(firstRun);
+    expect(firstReport.split("\n")).toContain(
+      "At      : Step 3, Obtain flush permission from the on-call lead (lines 33-39)"
+    );
+    expect(firstReport).toMatch(
+      /^\[Unresolved\] Step 3, Obtain flush permission from the on-call lead \(lines 33-39\) +\(resource: cache-flush-permission\)$/m
+    );
+    for (const text of [firstReport, report]) {
+      expect(text).not.toMatch(/step-\d+/);
+      const traceLines = text.split("\n").filter((line) => /^\[(Observed|Assumed|Simulated|Unresolved)\s*\]/.test(line));
+      expect(traceLines.length).toBeGreaterThan(0);
+      for (const line of traceLines) {
+        expect(line).toMatch(/^\[\w+\s*\] Step \d+, .+ \(lines \d+-\d+\)/);
+      }
+    }
   });
 });

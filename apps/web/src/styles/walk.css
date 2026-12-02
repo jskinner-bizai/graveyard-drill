@@ -76,7 +76,10 @@
   animation-delay: calc(var(--walk-step) * var(--walk-beat));
 }
 
-/* The outcome message, the dead step panel and the ghost nodes. */
+/* The result heading, the outcome message, the dead step panel and the ghost nodes. The
+   heading and the outcome or the panel share one beat (the tail step), so the ending is
+   not stated before the walk reaches it. Only opacity changes: the heading stays in the
+   DOM and can take focus from the first frame. */
 .graveyard-walk .walk-in {
   animation: walk-fade var(--walk-beat) ease-out backwards;
   animation-delay: calc(var(--walk-step) * var(--walk-beat));
