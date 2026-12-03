@@ -30,6 +30,7 @@ import {
   SOURCE_RUN_HEADING,
 } from "../copy.js";
 import { selectLanternTarget, selectViewedEntry } from "../session/selectors.js";
+import { canReplay } from "../session/eligibility.js";
 import type { Action, SessionState } from "../session/types.js";
 
 interface RehearsalStageProps {
@@ -210,6 +211,7 @@ export function RehearsalStage({
               type="button"
               className="btn"
               onClick={() => dispatch({ type: "REPLAY" })}
+              disabled={!canReplay(state)}
             >
               {REHEARSAL_BTN_REPLAY}
             </button>

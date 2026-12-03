@@ -83,8 +83,10 @@ from one place.
 - [x] Implement `reduce(state: SessionState, action: Action): SessionState` covering
   every action type in the union. The function MUST be pure: no mutation of input,
   no I/O, no DOM access.
-- [x] On `SET_RAW_TEXT`: store the text with CRLF and lone CR converted to LF.
-- [x] On `LOAD_FIXTURE`: set `rawText` to the matching fixture text (normalised to LF)
+- [x] On `SET_RAW_TEXT`: store the text with CRLF, lone CR, U+2028 and U+2029 converted
+  to LF. Only on the import stage (US-W1.11).
+- [x] On `LOAD_FIXTURE`: on the import stage only (US-W1.11), set `rawText` to the
+  matching fixture text (normalised to LF)
   and nothing else. The scenario name and the toggle maps are not touched. The sample
   scenario is applied by `ADVANCE_TO_SCENARIO` when the text is still exactly a fixture
   text and its revision id was not seeded before (US-W3.4).
@@ -100,17 +102,21 @@ from one place.
   `reviewed: true`. A discarded proposal stays out (US-W2.4). Advance stage to
   `"review"` (stays in review; user can still inspect before running).
 - [x] On `RUN_REHEARSAL` and on `REPLAY`: call `runRehearsal` with
-  `selectCurrentSteps(state)`, `selectCurrentScenario(state)`, and
+  `selectAllSteps(state)` (every step of the revision, never the filtered
+  `selectCurrentSteps`, US-W3.9), `selectCurrentScenario(state)`, and
   `state.parsed.revisionId`; build a new `HistoryEntry` with
-  `runNumber: state.history.length + 1`, `rawText: state.rawText`,
+  `runNumber: state.history.length + 1`, `rawText: selectParsedText(state)` (the parsed
+  text, never the editor text, US-W1.10),
   `revisionId: state.parsed.revisionId`, `steps`, `scenario`, `trace`, `meta`;
   append the entry to `history`; set `viewingRun: null`; advance `stage` to
   `"rehearsal"` or `"dead-step"` depending on `trace.outcome`.
 - [x] On `SELECT_HISTORY_ENTRY`: set `viewingRun` to the given `runNumber`.
 - [x] On `RETURN_TO_IMPORT`: set `stage: "import"`, set `viewingRun: null`, keep `rawText`, `history`,
   `scenarioResources`, and `scenarioAssumptions` intact.
-- [x] On `RETURN_TO_REVIEW`: set `stage: "review"`, set `viewingRun: null`, keep `reviewedSteps`,
-  `history`, `scenarioResources`, and `scenarioAssumptions` intact.
+- [x] On `RETURN_TO_REVIEW`: set `stage: "review"`, set `viewingRun: null`, keep `history`,
+  `scenarioResources`, and `scenarioAssumptions` intact. Keep `reviewedSteps` only when
+  a parse exists and the editor text is the parsed text; otherwise parse the editor text
+  as `SUBMIT_IMPORT` does, and change nothing when it is blank (US-W1.10, US-W1.11).
 - [x] Do NOT deduplicate history entries by revision id. Every call to `RUN_REHEARSAL`
   or `REPLAY` appends a new entry.
 - [x] Verify: `npm run typecheck -w apps/web` exits 0.
@@ -1105,6 +1111,48 @@ Tests are in `apps/web/tests/fifthReview.test.ts`, `fifthReview.test.tsx` and
   Test: the review document through the notes.
 - [x] V8 (P3-4, spec only): the extractor algorithm in `design.md` (step 2 and step 7)
   uses the horizontal white space class of US-W2.2. No code change.
+- [x] Tests updated because they pinned changed behaviour are listed in the log entry.
+- [x] Add an entry to `docs/kiro-log.md` for this session.
+- [ ] Verify: `npm run typecheck`, `npm test` and `npm run build` pass at the root.
+
+---
+
+## T-W28 Sixth outside review, 2026-12-02: the state cannot drift, and every button works
+
+**Refs:** US-W1.10, US-W1.11, US-W1.12, US-W2.4, US-W3.9; engine T-18
+**Goal:** close the findings of the review of e919b2d..fed52c5. Spec text first
+(`requirements.md`, `design.md`), then code, then tests that fail on the old code. Tests
+are in `apps/web/tests/sixthReview.test.ts`, `sixthReview.test.tsx` and
+`modelProperty.test.ts`.
+
+- [x] W1 (P1-1): `SessionState.parsedText` is `string | null` and required.
+  `selectHasParse` is true only when `parsed` is set and `parsedText` is a string;
+  `selectParsedText` never falls back to `rawText`. A state with a parse and no parsed
+  text is treated as not parsed. `types.ts`, `selectors.ts`, `reducer.ts`,
+  `eligibility.ts`. Test: the review sequence from a hand built state of the old shape.
+- [x] W2 (P2-3, P2-1): `SET_RAW_TEXT` and `LOAD_FIXTURE` only on the import stage.
+  `RETURN_TO_REVIEW` parses a text that is not blank when there is no parse or it
+  differs from the parsed text. One eligibility function per action in
+  `session/eligibility.ts`, used by the reducer and by `ImportStage.tsx`,
+  `ReviewStage.tsx`, `ScenarioStage.tsx`, `RehearsalStage.tsx` and `DeadStepStage.tsx`.
+  Test: the two review sequences, and every button on every stage against the reducer.
+- [x] W3 (P2-2): `normalizeLineEndings` in `reducer.ts` and the split in
+  `requiredLines.ts` turn U+2028 and U+2029 into a line feed. Engine side in T-18. Test:
+  the three review documents through the reducer.
+- [x] W4 (P3-1): a dependency action that is refused, for a step id that does not exist
+  or a dependency that is not there, returns the same state object. Test: the review
+  sequence and each action on an absent step.
+- [x] W5 (P3-2): `ACCEPT_DEPENDENCY` needs an open proposal with that name and kind on
+  that step. `ADD_DEPENDENCY` refuses an empty trimmed name. Test: the review sequence.
+- [x] W6 (P3-3): a list item with an empty trimmed title is not a step. Engine side in
+  T-18. Test: the review document through the notes and the run.
+- [x] W7 (P3-4): the model in `modelProperty.test.ts` flags a tick that comes from a
+  toggle that was not eligible in the state before the action, and a run made while the
+  editor text was not the parsed text. The test that expected the checker to accept a
+  tick with no confirmed dependency is removed.
+- [x] W8 (P3-5, P3-2 left over): the copy table in `design.md` and T-W3 in this file say
+  what the code does about the two notes, the steps of a run, the text in history and the
+  review on return.
 - [x] Tests updated because they pinned changed behaviour are listed in the log entry.
 - [x] Add an entry to `docs/kiro-log.md` for this session.
 - [ ] Verify: `npm run typecheck`, `npm test` and `npm run build` pass at the root.

@@ -79,13 +79,19 @@ CommonMark, or a top level list item at the left edge. A line with four or more 
 spaces before the hashes is not a heading and starts no step. A heading whose title is
 empty after trimming (hashes, then only white space) is not a step boundary either: it
 starts no step, and the lines under it belong to the step before it, or to no step when
-there is none. A step has a title.
+there is none. The same holds for a top level list item: a marker followed only by white
+space, as in a hyphen and two spaces, or `1)` and two spaces, has a title that is empty
+after trimming and is not a step boundary. A step has a title.
 
-**US-1.8:** When the input text contains CRLF, lone CR, or LF line endings (or any
-mix), the parser SHALL split on all three patterns. The resulting step ids, titles,
-and source line ranges SHALL be identical to those produced from the same logical
-lines joined with LF. The `revisionId` is computed from the exact original text, so
-a CRLF document and its LF twin have different revision ids.
+**US-1.8:** When the input text contains CRLF, lone CR, LF, U+2028 (line separator)
+or U+2029 (paragraph separator) line endings (or any mix), the parser SHALL split on
+all five patterns, so each of U+2028 and U+2029 is a line break exactly as a lone CR
+is. A separator never stays inside a line, where it would stop a heading or a Required
+line from being read before its title or name could be trimmed. The resulting step ids,
+titles, and source line ranges SHALL be identical to those produced from the same
+logical lines joined with LF. The `revisionId` is computed from the exact original
+text, so a CRLF document and its LF twin have different revision ids, and so does a
+document that uses U+2028 or U+2029 and its LF twin.
 
 ---
 

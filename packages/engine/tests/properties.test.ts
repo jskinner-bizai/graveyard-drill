@@ -438,6 +438,21 @@ describe("P-12 CRLF transparency", () => {
           if (crlfText !== lfText) {
             expect(crlfRunbook.revisionId).not.toBe(lfRunbook.revisionId);
           }
+
+          // T-18 (W3): U+2028 and U+2029 are line breaks too. Every LF turned into either
+          // separator gives the same steps as the LF text.
+          for (const separator of ["\u2028", "\u2029"]) {
+            const sepRunbook = parseRunbook(lfText.replace(/\n/g, separator));
+            expect(sepRunbook.steps.length).toBe(lfRunbook.steps.length);
+            for (let i = 0; i < lfRunbook.steps.length; i++) {
+              const lfStep = lfRunbook.steps[i]!;
+              const sepStep = sepRunbook.steps[i]!;
+              expect(sepStep.id).toBe(lfStep.id);
+              expect(sepStep.title).toBe(lfStep.title);
+              expect(sepStep.sourceLines).toEqual(lfStep.sourceLines);
+              expect(sepStep.bodyText).toBe(lfStep.bodyText);
+            }
+          }
         },
       ),
       { numRuns: 100 },

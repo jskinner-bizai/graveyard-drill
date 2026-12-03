@@ -31,7 +31,8 @@ export interface RequiredLineNote {
  * The steps are the parsed steps of this text, in document order.
  */
 export function requiredLineNotes(text: string, steps: readonly ParsedStep[]): RequiredLineNote[] {
-  const lines = text.split(/\r\n|\r|\n/);
+  // The same line breaks as the engine parser: CR LF, CR, LF, U+2028 and U+2029 (W3).
+  const lines = text.split(/\r\n|[\r\n\u2028\u2029]/);
   const owners = fenceOpenerLines(lines);
   const firstStart = steps[0]?.sourceLines.startLine ?? Number.POSITIVE_INFINITY;
   const notes: RequiredLineNote[] = [];

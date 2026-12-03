@@ -5,8 +5,12 @@
 //   (a) a run that completes was made when every step of the parsed revision was reviewed
 //       and every confirmed dependency of every step was ticked, and the stored text
 //       parses to the stored revision id (this holds for every stored run, completed or not);
-//   (b) a tick is true only for a name and kind that was toggled on the scenario stage
-//       since it was last dropped, or seeded for an unchanged fixture text.
+//   (b) a tick is true only for a name and kind that was toggled since it was last dropped,
+//       by a toggle that was eligible in the state before the action (the scenario stage
+//       and a confirmed dependency of a reviewed step, T-W28 W7), or seeded for an
+//       unchanged fixture text;
+//   (c) a run is made only from a state whose editor text is the parsed text, and the
+//       editor text changes only on the import stage (T-W28, W7).
 // No DOM, no React.
 
 import { describe, it, expect } from "vitest";
@@ -148,13 +152,24 @@ function trueKeys(state: SessionState): Set<string> {
 
 const RESULT_STAGES = ["rehearsal", "dead-step", "history"];
 
+/** True when the name with that kind is confirmed on a reviewed step and the stage is the scenario stage. */
+function toggleEligible(state: SessionState, name: string, kind: "resource" | "assumption"): boolean {
+  if (state.stage !== "scenario") return false;
+  return state.reviewedSteps.some(
+    (rs) => rs.reviewed && rs.confirmed.some((d) => d.name === name && d.kind === kind)
+  );
+}
+
 /** What the model says is wrong after `action` took `prev` to `next`. Updates the model. */
 function check(model: Model, prev: SessionState, action: Action, next: SessionState): string[] {
   const problems: string[] = [];
 
-  // What the action may have granted.
-  if ((action.type === "TOGGLE_RESOURCE" || action.type === "TOGGLE_ASSUMPTION") && prev.stage === "scenario") {
-    model.earned.add(`${action.type === "TOGGLE_RESOURCE" ? "resource" : "assumption"}:${action.name}`);
+  // What the action may have granted. A toggle grants a tick only when it was eligible in
+  // the state before the action (T-W28, W7): the scenario stage, and the name with that
+  // kind confirmed on a reviewed step, the checkboxes the screen shows.
+  if (action.type === "TOGGLE_RESOURCE" || action.type === "TOGGLE_ASSUMPTION") {
+    const kind = action.type === "TOGGLE_RESOURCE" ? "resource" : "assumption";
+    if (toggleEligible(prev, action.name, kind)) model.earned.add(`${kind}:${action.name}`);
   }
   if (action.type === "ADVANCE_TO_SCENARIO" && prev.stage === "review" && next.stage === "scenario") {
     const sample = sampleOf(next.rawText);
@@ -173,6 +188,11 @@ function check(model: Model, prev: SessionState, action: Action, next: SessionSt
   // A tick that is no longer true is dropped: it has to be earned again.
   model.earned = new Set(Array.from(model.earned).filter((key) => actual.has(key)));
 
+  // The editor text only changes on the import stage (W2).
+  if (next.rawText !== prev.rawText && prev.stage !== "import") {
+    problems.push(`${action.type} changed the editor text off the import stage`);
+  }
+
   // History: only a run adds an entry, one at a time, and the old ones are untouched.
   if (next.history.length === prev.history.length) {
     if (next.history !== prev.history) problems.push(`${action.type} replaced the history`);
@@ -181,6 +201,11 @@ function check(model: Model, prev: SessionState, action: Action, next: SessionSt
     if (action.type !== "RUN_REHEARSAL" && action.type !== "REPLAY") problems.push(`${action.type} added a run`);
     if (action.type === "RUN_REHEARSAL" && prev.stage !== "scenario") problems.push("a run was made off the scenario stage");
     if (action.type === "REPLAY" && !RESULT_STAGES.includes(prev.stage)) problems.push("a replay was made off a result stage");
+    // A run is made only from a state whose editor text is the parsed text (T-W28, W7).
+    // The stored text and revision agreeing with each other is not enough.
+    if (typeof prev.parsedText !== "string" || prev.rawText !== prev.parsedText) {
+      problems.push("a run was made while the editor text was not the parsed text");
+    }
     const entry = next.history[next.history.length - 1];
     if (entry === undefined) {
       problems.push("no entry");
@@ -261,15 +286,104 @@ describe("V3: the reducer against the model, over action sequences of every type
     expect(problems).toEqual(["tick resource:gate is true after SET_RAW_TEXT but was never earned"]);
   });
 
-  it("the model flags a tick that comes back after it was dropped", () => {
-    const model = newModel();
+  // Changed in T-W28 (W7): the test that expected the checker to accept a tick toggled on
+  // a scenario screen with no confirmed dependency is removed. The checker now flags that
+  // tick; the case of a tick that comes back after it was dropped is kept below with a
+  // toggle that was eligible.
+  it("the model flags a tick from a toggle with no confirmed dependency", () => {
     const onScenario: SessionState = { ...initialState, stage: "scenario" };
+    const ticked: SessionState = { ...onScenario, scenarioResources: { gate: true } };
+    expect(check(newModel(), onScenario, { type: "TOGGLE_RESOURCE", name: "gate" }, ticked)).toEqual([
+      "tick resource:gate is true after TOGGLE_RESOURCE but was never earned",
+    ]);
+  });
+
+  it("the model flags a tick from a toggle off the scenario stage, even for a confirmed name", () => {
+    const parsed = parseRunbook("## Deploy\nRequired: `gate` (resource)");
+    const step = parsed.steps[0];
+    if (step === undefined) throw new Error("test setup");
+    const onReview: SessionState = {
+      ...initialState,
+      stage: "review",
+      parsed,
+      parsedText: "## Deploy\nRequired: `gate` (resource)",
+      rawText: "## Deploy\nRequired: `gate` (resource)",
+      reviewedSteps: [{ parsed: step, proposals: [], confirmed: [{ name: "gate", kind: "resource" }], reviewed: true }],
+    };
+    const ticked: SessionState = { ...onReview, scenarioResources: { gate: true } };
+    expect(check(newModel(), onReview, { type: "TOGGLE_RESOURCE", name: "gate" }, ticked)).toHaveLength(1);
+  });
+
+  it("the model flags a tick that comes back after it was dropped", () => {
+    const text = "## Deploy\nRequired: `gate` (resource)";
+    const parsed = parseRunbook(text);
+    const step = parsed.steps[0];
+    if (step === undefined) throw new Error("test setup");
+    const model = newModel();
+    const onScenario: SessionState = {
+      ...initialState,
+      stage: "scenario",
+      parsed,
+      parsedText: text,
+      rawText: text,
+      reviewedSteps: [{ parsed: step, proposals: [], confirmed: [{ name: "gate", kind: "resource" }], reviewed: true }],
+    };
     const ticked: SessionState = { ...onScenario, scenarioResources: { gate: true } };
     expect(check(model, onScenario, { type: "TOGGLE_RESOURCE", name: "gate" }, ticked)).toEqual([]);
     // The tick is gone after the next action...
     expect(check(model, ticked, { type: "RETURN_TO_IMPORT" }, onScenario)).toEqual([]);
     // ...so a state that has it again, with no toggle, is flagged.
     expect(check(model, onScenario, { type: "RETURN_TO_IMPORT" }, ticked)).toHaveLength(1);
+  });
+
+  it("the model flags a run made while the editor text was not the parsed text", () => {
+    // The stored text and revision agree with each other, and still the run is flagged,
+    // because the editor text before the action was another text.
+    const text = "## One";
+    const parsed = parseRunbook(text);
+    const step = parsed.steps[0];
+    if (step === undefined) throw new Error("test setup");
+    const prev: SessionState = {
+      ...initialState,
+      stage: "scenario",
+      parsed,
+      parsedText: text,
+      rawText: "## One\n## Two",
+      reviewedSteps: [{ parsed: step, proposals: [], confirmed: [], reviewed: true }],
+    };
+    const trace = {
+      revisionId: parsed.revisionId,
+      scenarioName: "s",
+      outcome: "completed" as const,
+      entries: [],
+      blockedAt: null,
+    };
+    const entry = {
+      runNumber: 1,
+      rawText: text,
+      revisionId: parsed.revisionId,
+      steps: [{ id: step.id, title: step.title, sourceLines: step.sourceLines, requiredDependencies: [] }],
+      scenario: { name: "s", availableResources: [], confirmedAssumptions: [] },
+      trace,
+      meta: { runbookTitle: "Untitled runbook", scenarioName: "s", totalSteps: 1 },
+    };
+    const next: SessionState = { ...prev, stage: "rehearsal", history: [entry] };
+    expect(check(newModel(), prev, { type: "RUN_REHEARSAL" }, next)).toEqual([
+      "a run was made while the editor text was not the parsed text",
+    ]);
+    // The same run from a state of the older shape, with a parse and no parsed text.
+    const oldShape = { ...prev, rawText: text } as Partial<SessionState> as SessionState;
+    delete (oldShape as { parsedText?: unknown }).parsedText;
+    expect(check(newModel(), oldShape, { type: "RUN_REHEARSAL" }, { ...next, rawText: text })).toEqual([
+      "a run was made while the editor text was not the parsed text",
+    ]);
+  });
+
+  it("the model flags an editor text changed off the import stage", () => {
+    const onReview: SessionState = { ...initialState, stage: "review" };
+    expect(check(newModel(), onReview, { type: "SET_RAW_TEXT", text: "## B" }, { ...onReview, rawText: "## B" })).toEqual([
+      "SET_RAW_TEXT changed the editor text off the import stage",
+    ]);
   });
 
   it("the model flags a completed run that was made with a step not reviewed", () => {

@@ -276,6 +276,7 @@ function arbSessionState(): fc.Arbitrary<SessionState> {
         stage,
         rawText,
         parsed: null,
+        parsedText: null,
         reviewedSteps,
         scenarioName,
         scenarioResources: {},

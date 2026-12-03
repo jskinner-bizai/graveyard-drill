@@ -1,13 +1,15 @@
 // parser.ts: parse Markdown text into a ParsedRunbook.
 // Synchronous, pure, no I/O. Treats all Markdown content as inert text.
 //
-// Line ending normalisation: the parser splits on CRLF, lone CR, or LF before
-// processing. After splitting, every line carries no trailing carriage return.
-// bodyText lines are joined with LF. The revisionId is computed from the exact
-// original text passed in, so a CRLF document and its LF twin get different ids.
+// Line ending normalisation: the parser splits on CRLF, lone CR, LF, U+2028 (line
+// separator) or U+2029 (paragraph separator) before processing. After splitting, every
+// line carries no trailing carriage return and no separator. bodyText lines are joined
+// with LF. The revisionId is computed from the exact original text passed in, so a CRLF
+// document and its LF twin get different ids.
 //
 // Step boundaries (US-1.9): an ATX heading of level two or three with up to three
-// leading spaces, or a top level list item at the left edge.
+// leading spaces, or a top level list item at the left edge. A heading or a list item
+// whose title is empty after trimming is not a step boundary.
 //
 // Fenced code blocks (US-1.7): a line whose first non-whitespace characters (up to three
 // leading spaces allowed) are three or more backticks or three or more tildes opens a
@@ -157,26 +159,32 @@ function extractStepTitle(line: string): string | null {
   if (heading !== null) return heading;
 
   const unordered = UNORDERED_ITEM_RE.exec(line);
-  if (unordered !== null) return unordered[1]?.trim() ?? "";
+  if (unordered !== null) return nonEmpty(unordered[1]);
 
   const ordered = ORDERED_ITEM_RE.exec(line);
-  if (ordered !== null) return ordered[1]?.trim() ?? "";
+  if (ordered !== null) return nonEmpty(ordered[1]);
 
   return null;
+}
+
+/** The trimmed title, or null when it is empty after trimming (US-1.9, W6). */
+function nonEmpty(raw: string | undefined): string | null {
+  const title = raw?.trim() ?? "";
+  return title.length > 0 ? title : null;
 }
 
 /**
  * Parse a Markdown string into a ParsedRunbook.
  * Steps are identified by ATX headings (## or ###) or top-level list items.
  * Line numbers are 1-based. Lines inside fenced code blocks are never steps.
- * Input may use CRLF, lone CR, or LF line endings; all are normalised before
+ * Input may use CRLF, lone CR, LF, U+2028 or U+2029 line endings; all are normalised before
  * parsing. The revisionId is a hash of the original text before normalisation.
  */
 export function parseRunbook(text: string): ParsedRunbook {
   const revisionId = computeRevisionIdSync(text);
 
-  // Split on CRLF first, then lone CR or LF.
-  const lines = text.split(/\r\n|\r|\n/);
+  // Split on CRLF first, then lone CR, LF, U+2028 and U+2029 (W3).
+  const lines = text.split(/\r\n|[\r\n\u2028\u2029]/);
 
   // Collect boundary positions: { lineNumber (1-based), title }
   const boundaries: Array<{ lineNumber: number; title: string }> = [];

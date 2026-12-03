@@ -23,6 +23,9 @@ function lines(...parts: string[]): string {
   return parts.join("\n");
 }
 
+// Changed in T-W28 (W2): the editor text only changes on the import stage, so each case
+// goes back to the import screen before the editor text is changed, the way a user does.
+// The review screen is then rendered with that state.
 describe("V1 rendered: the review screen reads the parsed text", () => {
   it("shows the numbered parsed text and its proposals, not the editor text", () => {
     const parsed = lines("## Deploy", "Required: `gate` (resource)");
@@ -30,8 +33,10 @@ describe("V1 rendered: the review screen reads the parsed text", () => {
       initialState,
       { type: "SET_RAW_TEXT", text: parsed },
       { type: "SUBMIT_IMPORT" },
+      { type: "RETURN_TO_IMPORT" },
       { type: "SET_RAW_TEXT", text: lines("## Deploy", "Only in the editor") }
     );
+    expect(s.rawText).toContain("Only in the editor");
     const { container } = render(<ReviewStage dispatch={vi.fn()} state={s} />);
     const text = container.textContent ?? "";
     expect(text).toContain("Required: `gate` (resource)");
@@ -48,8 +53,10 @@ describe("V1 rendered: the review screen reads the parsed text", () => {
       initialState,
       { type: "SET_RAW_TEXT", text: unclosed },
       { type: "SUBMIT_IMPORT" },
+      { type: "RETURN_TO_IMPORT" },
       { type: "SET_RAW_TEXT", text: closed }
     );
+    expect(a.rawText).toBe(closed);
     const first = render(<ReviewStage dispatch={vi.fn()} state={a} />);
     expect(first.container.querySelector(".review-stage__fence-note")?.textContent).toBe(REVIEW_UNCLOSED_FENCE(2));
     expect(first.container.querySelectorAll(".review-stage__line-note")).toHaveLength(1);
@@ -60,8 +67,10 @@ describe("V1 rendered: the review screen reads the parsed text", () => {
       initialState,
       { type: "SET_RAW_TEXT", text: closed },
       { type: "SUBMIT_IMPORT" },
+      { type: "RETURN_TO_IMPORT" },
       { type: "SET_RAW_TEXT", text: unclosed }
     );
+    expect(b.rawText).toBe(unclosed);
     const second = render(<ReviewStage dispatch={vi.fn()} state={b} />);
     expect(second.container.querySelector(".review-stage__fence-note")).toBeNull();
     expect(second.container.querySelectorAll(".review-stage__line-note")).toHaveLength(0);

@@ -81,6 +81,27 @@ editor text, so the steps, the proposals and the notes are those of the editor t
 differ. No history entry holds a text that does not parse to its own revision id. The
 reducer holds this by itself, whichever buttons the screens show.
 
+The parsed text is not optional (W1). A state that has a parse always has the text it
+was parsed from, and nothing falls back to the editor text: a state with no parse has no
+parsed text either. A state object that has a parse and no parsed text (the shape an
+older reducer produced) is treated as not parsed: `RETURN_TO_REVIEW` parses the editor
+text, and `ADVANCE_TO_SCENARIO`, `RUN_REHEARSAL` and `REPLAY` change nothing.
+
+**US-W1.11** The editor text can only change on the import stage (W2). `SET_RAW_TEXT`
+and `LOAD_FIXTURE` change nothing on any other stage, so outside the import stage the
+editor text and the parse cannot drift apart. `RETURN_TO_REVIEW` with an editor text
+that is not blank and differs from the parsed text, or with no parse at all, parses it
+the way `SUBMIT_IMPORT` does, so the review shows the steps, the proposals and the notes
+of that text. With a blank text it changes nothing. Line endings are normalised where the
+text enters: CR LF, a lone CR, U+2028 (line separator) and U+2029 (paragraph separator)
+each become a line feed (W3, engine US-1.8), so a pasted separator cannot keep a heading
+or a Required line from being read.
+
+**US-W1.12** Every enabled button does something. A button is enabled exactly when the
+reducer accepts its action in the current state. The reducer and the screens use one
+shared eligibility function per action (`session/eligibility.ts`), so the two cannot
+disagree. A button whose action would be refused is disabled, or not shown.
+
 ---
 
 ### US-W2 Review proposed steps and dependencies
@@ -227,6 +248,12 @@ into one entry.
 
 A dependency name is trimmed wherever it enters: the extractor (US-W2.2), the add form
 and the rename form. A name that is empty after trimming is not added and not saved.
+`ACCEPT_DEPENDENCY` changes nothing unless an open proposal with that name and kind
+exists on that step (W5): Accept confirms a proposal and never brings in a name of its
+own. `ADD_DEPENDENCY` is the only way to add a name by hand, and it refuses a name that
+is empty after trimming. A dependency action (accept, remove, rename, add, mark
+reviewed) for a step id that does not exist returns the same state object (W4): no tick
+is pruned and no array is rebuilt.
 Saving a rename whose trimmed value equals the original name closes the form and
 dispatches nothing, and `RENAME_DEPENDENCY` to the same name and kind returns the state
 unchanged, so an untouched Save can never merge a row into another.

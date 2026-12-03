@@ -32,6 +32,7 @@ import {
   SOURCE_FULL_TEXT_SUMMARY,
 } from "../copy.js";
 import { selectLanternTarget, selectViewedEntry } from "../session/selectors.js";
+import { canReplay, canReturnToReview } from "../session/eligibility.js";
 import type { Action, SessionState } from "../session/types.js";
 
 interface DeadStepStageProps {
@@ -242,6 +243,7 @@ export function DeadStepStage({
               type="button"
               className="btn"
               onClick={() => dispatch({ type: "RETURN_TO_REVIEW" })}
+              disabled={!canReturnToReview(state)}
             >
               {DEAD_BTN_EDIT_DEPS}
             </button>
@@ -249,6 +251,7 @@ export function DeadStepStage({
               type="button"
               className="btn"
               onClick={() => dispatch({ type: "REPLAY" })}
+              disabled={!canReplay(state)}
             >
               {DEAD_BTN_REPLAY}
             </button>

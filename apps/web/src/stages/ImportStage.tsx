@@ -14,6 +14,7 @@ import {
   IMPORT_TEXT_CHANGED,
 } from "../copy.js";
 import { selectLanternTarget } from "../session/selectors.js";
+import { canSetText, canSubmitImport } from "../session/eligibility.js";
 import type { Action, SessionState } from "../session/types.js";
 
 interface ImportStageProps {
@@ -24,6 +25,9 @@ interface ImportStageProps {
 export function ImportStage({ dispatch, state }: ImportStageProps): JSX.Element {
   const lanternTarget = selectLanternTarget(state);
   const isEmpty = state.rawText.trim().length === 0;
+  // A button is enabled exactly when the reducer accepts its action (US-W1.12).
+  const submitEnabled = canSubmitImport(state);
+  const textEnabled = canSetText(state);
 
   // The revision id is a hash of the document text, so the text in the box is the text
   // of the shown revision exactly when parsing it gives the same id. parseRunbook is a
@@ -53,7 +57,7 @@ export function ImportStage({ dispatch, state }: ImportStageProps): JSX.Element 
       type="button"
       className="btn btn--primary"
       onClick={handleSubmit}
-      disabled={isEmpty}
+      disabled={!submitEnabled}
       data-lantern={lanternTarget === "submit-import" ? "true" : undefined}
     >
       {lanternTarget === "submit-import" ? (
@@ -69,10 +73,10 @@ export function ImportStage({ dispatch, state }: ImportStageProps): JSX.Element 
       <h2 className="stage-heading">{IMPORT_HEADING}</h2>
 
       <div className="import-stage__fixture-row">
-        <button type="button" className="btn" onClick={handleLoadCache}>
+        <button type="button" className="btn" onClick={handleLoadCache} disabled={!textEnabled}>
           {IMPORT_BTN_CACHE}
         </button>
-        <button type="button" className="btn" onClick={handleLoadDb}>
+        <button type="button" className="btn" onClick={handleLoadDb} disabled={!textEnabled}>
           {IMPORT_BTN_DB}
         </button>
       </div>

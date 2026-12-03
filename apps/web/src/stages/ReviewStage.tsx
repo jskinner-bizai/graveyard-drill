@@ -50,6 +50,7 @@ import {
   selectParsedText,
   selectUnreviewedCount,
 } from "../session/selectors.js";
+import { canAcceptAll, canAddDependency, canAdvanceToScenario } from "../session/eligibility.js";
 import type { Action, Dependency, ReviewedStep, SessionState } from "../session/types.js";
 
 interface ReviewStageProps {
@@ -63,6 +64,8 @@ interface StepCardProps {
   dispatch: (a: Action) => void;
   /** The Required line notes of this step (marked or malformed), in line order. */
   notes: readonly RequiredLineNote[];
+  /** Whether the reducer would add this dependency to this step (US-W1.12). */
+  canAdd: (dep: Dependency) => boolean;
 }
 
 // The text of one Required line note (US-W2.2b). Each reason has its own wording.
@@ -85,7 +88,7 @@ function noteText(note: RequiredLineNote): string {
 
 const NO_NOTES: readonly RequiredLineNote[] = [];
 
-function StepCard({ rs, index, dispatch, notes }: StepCardProps): JSX.Element {
+function StepCard({ rs, index, dispatch, notes, canAdd }: StepCardProps): JSX.Element {
   // The rename form is bound to the dependency it was opened on (name and kind), never
   // to a position in the list, so removing or adding another row cannot move it onto a
   // different dependency (R2). All other pending state here is a text value or a kind
@@ -136,8 +139,12 @@ function StepCard({ rs, index, dispatch, notes }: StepCardProps): JSX.Element {
     setRenaming(null);
   }
 
+  // The Add button is enabled exactly when the reducer would add the name: not empty
+  // after trimming and not already on the step (US-W1.12, W5).
+  const addEnabled = canAdd({ name: addName.trim(), kind: addKind });
+
   function handleAdd(): void {
-    if (addName.trim().length === 0) return;
+    if (!addEnabled) return;
     dispatch({ type: "ADD_DEPENDENCY", stepId, dep: { name: addName.trim(), kind: addKind } });
     setAddName("");
   }
@@ -273,7 +280,7 @@ function StepCard({ rs, index, dispatch, notes }: StepCardProps): JSX.Element {
             <option value={REVIEW_DEP_KIND_OPTION_ASSUMPTION}>{REVIEW_DEP_KIND_OPTION_ASSUMPTION}</option>
           </select>
         </label>
-        <button type="button" className="btn" onClick={handleAdd}>
+        <button type="button" className="btn" onClick={handleAdd} disabled={!addEnabled}>
           {REVIEW_BTN_ADD}
         </button>
       </div>
@@ -293,6 +300,9 @@ export function ReviewStage({ dispatch, state }: ReviewStageProps): JSX.Element 
   const allReviewed = selectAllReviewed(state);
   const unreviewedCount = selectUnreviewedCount(state);
   const lanternTarget = selectLanternTarget(state);
+  // Each button is enabled exactly when the reducer accepts its action (US-W1.12).
+  const acceptAllEnabled = canAcceptAll(state);
+  const advanceEnabled = canAdvanceToScenario(state);
 
   function handleAcceptAll(): void {
     dispatch({ type: "ACCEPT_ALL_PROPOSALS" });
@@ -381,7 +391,7 @@ export function ReviewStage({ dispatch, state }: ReviewStageProps): JSX.Element 
           type="button"
           className="btn"
           onClick={handleAcceptAll}
-          disabled={noSteps}
+          disabled={!acceptAllEnabled}
           data-lantern={lanternTarget === "accept-all-proposals" ? "true" : undefined}
         >
           {lanternTarget === "accept-all-proposals" ? (
@@ -395,7 +405,7 @@ export function ReviewStage({ dispatch, state }: ReviewStageProps): JSX.Element 
           type="button"
           className="btn btn--primary"
           onClick={handleAdvance}
-          disabled={!allReviewed}
+          disabled={!advanceEnabled}
           data-lantern={lanternTarget === "advance-to-scenario" ? "true" : undefined}
         >
           {lanternTarget === "advance-to-scenario" ? (
@@ -414,6 +424,7 @@ export function ReviewStage({ dispatch, state }: ReviewStageProps): JSX.Element 
             index={i}
             dispatch={dispatch}
             notes={stepNotes.get(rs.parsed.id) ?? NO_NOTES}
+            canAdd={(dep) => canAddDependency(state, rs.parsed.id, dep)}
           />
         ))}
       </div>

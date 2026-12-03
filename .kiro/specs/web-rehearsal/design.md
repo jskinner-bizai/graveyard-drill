@@ -139,7 +139,7 @@ interface SessionState {
   stage: Stage;
   rawText: string;                   // current runbook text in the editor
   parsed: ParsedRunbook | null;      // result of parseRunbook(parsedText)
-  parsedText?: string;               // the text that was parsed; absent means rawText (V1)
+  parsedText: string | null;         // the text that was parsed; null exactly when there is no parse (W1)
   reviewedSteps: ReviewedStep[];     // parallel to parsed.steps
   scenarioName: string;
   scenarioResources: Record<string, boolean>;   // name -> toggled; persists across stage returns
@@ -175,8 +175,8 @@ type Action =
   | { type: "RUN_REHEARSAL" }                        // triggers runRehearsal
   | { type: "REPLAY" }                               // reruns current scenario against current doc
   | { type: "SELECT_HISTORY_ENTRY"; runNumber: number }
-  | { type: "RETURN_TO_IMPORT" }                     // pre-fills rawText from current
-  | { type: "RETURN_TO_REVIEW" };
+  | { type: "RETURN_TO_IMPORT" }                     // keeps rawText as it is
+  | { type: "RETURN_TO_REVIEW" };                    // parses the editor text first when it is not the parsed text
 ```
 
 The reducer is a single `reduce(state: SessionState, action: Action): SessionState`
@@ -203,8 +203,9 @@ built for the engine, stored in the history entry and written in the report
 ticked. The maps are built and pruned in one pass over the names (`toggles.ts`), never
 copied once per name.
 
-`SET_RAW_TEXT` stores the text with CRLF and lone CR converted to LF before storing.
-This keeps the editor text, the line numbers, and the revision id all consistent.
+`SET_RAW_TEXT` stores the text with CRLF, lone CR, U+2028 and U+2029 converted to LF
+before storing (W3, engine US-1.8). This keeps the editor text, the line numbers, and the
+revision id all consistent. It is accepted on the import stage only (W2).
 
 `LOAD_FIXTURE` takes a `fixtureId` of `"cache-flush-drill"` or `"db-failover-drill"`.
 It sets `rawText` to the fixture text (normalised to LF) and nothing else: no toggle and
@@ -234,26 +235,46 @@ show.
 
 **Rule one: the steps in the state belong to the text they were parsed from.**
 `SessionState.parsedText` keeps the text that `parseRunbook` read, next to `parsed` and
-`reviewedSteps`. `SUBMIT_IMPORT` sets it to the editor text. `selectParsedText(state)`
-returns it, and falls back to `rawText` for a state that has no parse or was built
-without the field. The review screen (the numbered text, the unclosed fence note and
+`reviewedSteps`. It is not optional (W1): its type is `string | null`, null exactly when
+there is no parse. `SUBMIT_IMPORT` sets it to the editor text. `selectHasParse(state)` is
+true when `parsed` is set and `parsedText` is a string. A state object with a parse and
+no parsed text, the shape an older reducer produced, is treated as not parsed.
+`selectParsedText(state)` returns the parsed text, or the empty string when there is no
+parse: nothing falls back to the editor text. The review screen (the numbered text, the unclosed fence note and
 `requiredLineNotes`), the title in `ReportMetadata`, `seedSampleScenario` and the
 `rawText` of a history entry all read the parsed text, never `rawText`. Only the import
-screen shows the editor text. `RETURN_TO_REVIEW`, when a parse exists and `rawText` is
+screen shows the editor text. `RETURN_TO_REVIEW`, when there is no parse or `rawText` is
 not the parsed text, does what `SUBMIT_IMPORT` does (a blank text changes nothing), so
 the review screen shows steps and proposals of the editor text. `ADVANCE_TO_SCENARIO`,
-`RUN_REHEARSAL` and `REPLAY` change nothing while the two texts differ.
+`RUN_REHEARSAL` and `REPLAY` change nothing while the two texts differ or there is no
+parse.
+
+**Rule three (W2): the editor text only changes on the import stage.** `SET_RAW_TEXT`
+and `LOAD_FIXTURE` are refused on every other stage, so outside the import stage the
+editor text is always the parsed text and every enabled button does something.
+
+**Rule four (W2): one eligibility function per action.** `session/eligibility.ts`
+exports a function per action (`canSetText`, `canSubmitImport`, `canAcceptDependency`,
+`canRemoveDependency`, `canRenameDependency`, `canAddDependency`, `canMarkStepReviewed`,
+`canAcceptAll`, `canAdvanceToScenario`, `canSetScenarioName`, `canToggle`, `canRunRehearsal`, `canReplay`,
+`canSelectHistoryEntry`, `canReturnToReview`). The reducer returns the same state object
+when the function says no, and each screen enables its button with the same function, so
+an enabled button is one whose action the reducer accepts in that state.
 
 **Rule two: every action has a precondition, and the reducer returns the same state
 object when it does not hold.**
 
 | Action | Stages it is allowed in | What else must hold |
 |--------|-------------------------|---------------------|
-| `SET_RAW_TEXT` | any | nothing |
-| `LOAD_FIXTURE` | any | nothing |
+| `SET_RAW_TEXT` | import | nothing (W2) |
+| `LOAD_FIXTURE` | import | nothing (W2) |
 | `SUBMIT_IMPORT` | import | the text is not blank |
-| `ACCEPT_DEPENDENCY`, `REMOVE_DEPENDENCY`, `RENAME_DEPENDENCY`, `ADD_DEPENDENCY` | review | the step exists, and the existing rules for each |
-| `MARK_STEP_REVIEWED`, `ACCEPT_ALL_PROPOSALS` | review | nothing |
+| `ACCEPT_DEPENDENCY` | review | the step exists and has an open proposal with that name and kind (W5) |
+| `REMOVE_DEPENDENCY` | review | the step exists and has that dependency confirmed (W4) |
+| `RENAME_DEPENDENCY` | review | the step exists, has the old dependency confirmed, and the trimmed new name is not empty and not the same (W4) |
+| `ADD_DEPENDENCY` | review | the step exists, the trimmed name is not empty and the step does not already hold it (W4, W5) |
+| `MARK_STEP_REVIEWED` | review | the step exists and is not reviewed yet |
+| `ACCEPT_ALL_PROPOSALS` | review | there is at least one step |
 | `ADVANCE_TO_SCENARIO` | review | a parse exists, there is at least one step and every step is reviewed (the condition that enables "Start scenario"), and `rawText` is the parsed text |
 | `SET_SCENARIO_NAME` | scenario | nothing |
 | `TOGGLE_RESOURCE`, `TOGGLE_ASSUMPTION` | scenario | the name with that kind is confirmed on a reviewed step (US-W3.8) |
@@ -261,14 +282,19 @@ object when it does not hold.**
 | `REPLAY` | rehearsal, dead-step, history | the same three conditions as `RUN_REHEARSAL` |
 | `SELECT_HISTORY_ENTRY` | any | the run number is in the history |
 | `RETURN_TO_IMPORT` | any | nothing |
-| `RETURN_TO_REVIEW` | any | with a parse and a differing editor text: as `SUBMIT_IMPORT` |
+| `RETURN_TO_REVIEW` | any | with no parse, or an editor text that differs from the parsed text: as `SUBMIT_IMPORT`, and refused when the text is blank |
+
+"A parse exists" means `selectHasParse`: `parsed` is set and `parsedText` is a string.
+A dependency action that is refused, for a step id that does not exist or otherwise,
+returns the same state object: no tick is pruned and no array is rebuilt (W4).
 
 A run is made from all steps of the revision (`selectAllSteps`), never from the filtered
 `selectCurrentSteps`. With every step reviewed the two are equal, so the filter cannot
 drop a step whose requirement was not ticked. Each dispatch in `apps/web/src` matches
-the table: Start scenario is disabled until every step is reviewed, Run rehearsal is
-disabled until every step is reviewed, and Replay and Edit dependencies exist only on
-result screens.
+the table through the eligibility functions: Review steps, Accept all proposed, Start
+scenario, Run rehearsal, Replay and Edit dependencies are disabled when the reducer
+would refuse them, and the Add button of a step card is disabled while its name is
+empty after trimming or already on the step.
 
 `ACCEPT_ALL_PROPOSALS` accepts every open proposal in every `ReviewedStep` (a proposal
 that is neither confirmed nor discarded, see `selectOpenProposals`), adds each to
@@ -325,7 +351,8 @@ selectDependencyNames(state): { resources: string[]; assumptions: string[] }
 selectCurrentScenario(state): Scenario
 selectCurrentSteps(state): Step[]         // all reviewed steps as Step[]
 selectAllSteps(state): Step[]             // every step of the revision as Step[]; what a run uses
-selectParsedText(state): string           // the text that was parsed, else rawText
+selectParsedText(state): string           // the text that was parsed, else ""; never rawText
+selectHasParse(state): boolean            // parsed is set and parsedText is a string
 selectCurrentTrace(state): Trace | null
 selectHistory(state): HistoryEntry[]      // newest first
 selectViewedEntry(state): HistoryEntry | null  // entry for viewingRun, or latest, or null
@@ -1376,16 +1403,18 @@ downloaded.").
 Added on 2026-12-02 (T-W25): `REVIEW_MARKED_REQUIRED` ("Line {n} has Required: after a
 list or quote marker, so it was not read as a declaration and nothing was proposed from
 it. Start the line with Required: and indent it with spaces if it belongs to a list
-item."), `REVIEW_UNCLOSED_FENCE` ("A code fence opened on line {n} and was never closed.
-Everything from line {n} to the end was read as code, so steps and Required lines there
-were not read.").
+item."), `REVIEW_UNCLOSED_FENCE` ("The code fence opened on line {n} was never closed, so
+the lines after it to the end were read as code, and steps and Required lines in them
+were not read."). The opening line itself is not called code: it can be a list item that
+is a step (T-W27 V6, T-W28 W8).
 
 Added on 2026-12-02 (T-W26): `REVIEW_BEFORE_FIRST_STEP_REQUIRED` ("Line {n} has
 Required: but comes before the first step, so it belongs to no step and nothing was
-proposed from it. Move it under the heading or list item of the step that needs it."),
-`REVIEW_FENCED_REQUIRED` ("Line {n} has Required: but is inside the code fence opened on
-line {m}, so it was read as code and nothing was proposed from it. If it is a real
-requirement, move it out of the fence.").
+proposed from it. Write the declaration under the heading or list item of the step that
+needs it, as its own line with no list or quote marker in front."; the wording since T-W27
+V5, so following it never leads to the marker note), `REVIEW_FENCED_REQUIRED` ("Line {n}
+has Required: but is inside the code fence opened on line {m}, so it was read as code and
+nothing was proposed from it. If it is a real requirement, move it out of the fence.").
 
 The wording of the exported report (title, field names, headings, the three disclaimer
 sentences) is not in this table. It lives in `packages/engine/src/report.ts` only.

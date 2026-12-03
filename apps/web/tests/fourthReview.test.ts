@@ -111,9 +111,13 @@ describe("U3 (P1-2): a heading may have up to three leading spaces", () => {
     expect(missing(r)).toEqual(["gate"]);
   });
 
+  // Changed in T-W28 (W1): the title is read from the parsed text, so each text is
+  // submitted first, as a user does with Review steps.
   it("the title lookup allows up to three spaces too", () => {
-    expect(selectRunbookTitle({ ...initialState, rawText: lines("   # Spaced Title", "## S") })).toBe("Spaced Title");
-    expect(selectRunbookTitle({ ...initialState, rawText: lines("    # Code", "## S") })).toBe("Untitled runbook");
+    const submitted = (rawText: string): SessionState =>
+      reduce({ ...initialState, rawText }, { type: "SUBMIT_IMPORT" });
+    expect(selectRunbookTitle(submitted(lines("   # Spaced Title", "## S")))).toBe("Spaced Title");
+    expect(selectRunbookTitle(submitted(lines("    # Code", "## S")))).toBe("Untitled runbook");
   });
 });
 

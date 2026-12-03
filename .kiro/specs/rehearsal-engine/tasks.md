@@ -422,6 +422,29 @@ first, then code, then tests that fail on the old code.
 
 ---
 
+## T-18 Sixth outside review, 2026-12-02: engine findings
+
+**Refs:** US-1.8, US-1.9
+**Goal:** fix the engine side of the sixth review of e919b2d..fed52c5. Spec text first
+(`requirements.md`, `design.md`), then code, then tests that fail on the old code.
+
+- [x] W3 (P2-2), spec: US-1.8 in `requirements.md` and step 2 of the parser in
+  `design.md` say U+2028 and U+2029 are line breaks, as CRLF and a lone CR are.
+- [x] W3, code: `parseRunbook` in `parser.ts` splits on CRLF, CR, LF, U+2028 and U+2029.
+- [x] W3, tests: `packages/engine/tests/sixthReview.test.ts`. The three review documents
+  with the separators decoded: Deploy is a step and Required stays in its body; the
+  line that held the separator is cut where the separator was. P-12 in
+  `properties.test.ts` also converts every LF to U+2028 and U+2029.
+- [x] W6 (P3-3), spec: US-1.9 in `requirements.md` and step 4 of the parser in
+  `design.md`: a list item whose title is empty after trimming is not a step boundary.
+- [x] W6, code: `extractStepTitle` in `parser.ts` returns no title for a list item whose
+  trimmed title is empty.
+- [x] W6, tests: `sixthReview.test.ts`. Two spaces after a bare hyphen and after `1)` give
+  no step, and the Required line under it belongs to no step.
+- [ ] Verify: `npm test` exits 0 at the root, `npm run typecheck` passes.
+
+---
+
 ## Completion checklist
 
 All tasks done when:

@@ -542,8 +542,21 @@ describe("RETURN_TO_IMPORT sets viewingRun to null", () => {
 });
 
 describe("RETURN_TO_REVIEW sets viewingRun to null", () => {
+  // Changed in T-W28 (W2): RETURN_TO_REVIEW with no parse and a blank text changes
+  // nothing, so the test reaches an earlier run the way a user does: two runs of the
+  // cache fixture, then run 1 opened from the history.
   it("clears viewingRun", () => {
-    const s = { ...initialState, stage: "dead-step" as const, viewingRun: 2 };
+    const s = dispatch(
+      initialState,
+      { type: "LOAD_FIXTURE", fixtureId: "cache-flush-drill" },
+      { type: "SUBMIT_IMPORT" },
+      { type: "ACCEPT_ALL_PROPOSALS" },
+      { type: "ADVANCE_TO_SCENARIO" },
+      { type: "RUN_REHEARSAL" },
+      { type: "REPLAY" },
+      { type: "SELECT_HISTORY_ENTRY", runNumber: 1 }
+    );
+    expect(s.viewingRun).toBe(1);
     const s2 = reduce(s, { type: "RETURN_TO_REVIEW" });
     expect(s2.viewingRun).toBeNull();
   });
@@ -599,14 +612,20 @@ describe("selectViewedEntry", () => {
   });
 });
 
+// Changed in T-W28 (W1): the title is read from the parsed text, and a state with no
+// parse has no parsed text, so each case submits its text first the way a user does.
 describe("selectRunbookTitle", () => {
-  it("extracts the first H1 heading from rawText", () => {
-    const s = { ...initialState, rawText: "# My Runbook\n\n## Step one\n" };
+  function submitted(rawText: string): SessionState {
+    return reduce({ ...initialState, rawText }, { type: "SUBMIT_IMPORT" });
+  }
+
+  it("extracts the first H1 heading from the parsed text", () => {
+    const s = submitted("# My Runbook\n\n## Step one\n");
     expect(selectRunbookTitle(s)).toBe("My Runbook");
   });
 
   it("returns Untitled runbook when no H1 is present", () => {
-    const s = { ...initialState, rawText: "## Step one\n## Step two\n" };
+    const s = submitted("## Step one\n## Step two\n");
     expect(selectRunbookTitle(s)).toBe("Untitled runbook");
   });
 
@@ -615,12 +634,12 @@ describe("selectRunbookTitle", () => {
   });
 
   it("extracts the H1 from the cache-flush fixture", () => {
-    const s = { ...initialState, rawText: cacheFlushRaw };
+    const s = submitted(cacheFlushRaw);
     expect(selectRunbookTitle(s)).toBe("Cache Flush Drill");
   });
 
   it("extracts the H1 from the db-failover fixture", () => {
-    const s = { ...initialState, rawText: dbFailoverRaw };
+    const s = submitted(dbFailoverRaw);
     expect(selectRunbookTitle(s)).toBe("Database Failover Drill");
   });
 });

@@ -63,10 +63,11 @@ export interface SessionState {
   /**
    * The text that `parsed` and `reviewedSteps` were made from. The steps in the state
    * always belong to this text, so the review screen, its notes, the title and a history
-   * entry read it and never a newer text in the editor (V1, US-W1.10). Absent means the
-   * same as `rawText` (a state with no parse, or built by hand without it).
+   * entry read it and never a newer text in the editor (V1, US-W1.10). Not optional (W1):
+   * null exactly when there is no parse. A state object with a parse and no string here
+   * (the shape an older reducer produced) is treated as not parsed (selectHasParse).
    */
-  parsedText?: string;
+  parsedText: string | null;
   reviewedSteps: ReviewedStep[];
   scenarioName: string;
   scenarioResources: Record<string, boolean>;

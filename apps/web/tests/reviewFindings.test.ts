@@ -339,15 +339,17 @@ describe("F14: a report file name carries the run number", () => {
 });
 
 describe("F16: the report title skips fenced blocks", () => {
+  // Changed in T-W28 (W1): the title is read from the parsed text, so the text is
+  // submitted first, as a user does with Review steps.
   it("a hash line inside a fence is not the title", () => {
     const text = lines("```sh", "# not the title", "```", "", "# Real Title", "", "## Step", "");
-    const s = dispatch(initialState, { type: "SET_RAW_TEXT", text });
+    const s = dispatch(initialState, { type: "SET_RAW_TEXT", text }, { type: "SUBMIT_IMPORT" });
     expect(selectRunbookTitle(s)).toBe("Real Title");
   });
 
   it("a document whose only hash line is fenced has no title", () => {
     const text = lines("```", "# nope", "```", "## Step");
-    const s = dispatch(initialState, { type: "SET_RAW_TEXT", text });
+    const s = dispatch(initialState, { type: "SET_RAW_TEXT", text }, { type: "SUBMIT_IMPORT" });
     expect(selectRunbookTitle(s)).toBe("Untitled runbook");
   });
 });

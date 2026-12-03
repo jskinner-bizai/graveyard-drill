@@ -148,10 +148,12 @@ Design note: SHA-256 gives collision resistance sufficient for the product's pur
 
 1. Compute `revisionId = computeRevisionIdSync(text)` from the original text before
    any normalisation.
-2. Split the document into lines on CRLF, lone CR, or LF (in that order of
-   precedence). Every resulting line carries no trailing carriage return. This means
-   CRLF, CR-only, and LF documents produce the same line array for the same logical
-   content.
+2. Split the document into lines on CRLF, lone CR, LF, U+2028 or U+2029 (CRLF is tried
+   first, so it is one break). Every resulting line carries no trailing carriage return
+   and no line or paragraph separator. This means CRLF, CR-only, U+2028, U+2029 and LF
+   documents produce the same line array for the same logical content (T-18, W3). A
+   separator left inside a line would stop the heading and Required patterns from
+   matching it before the title or the name is trimmed.
 3. Track fence state as a cursor scans lines:
    - A line opens a fence when its first non-whitespace content (up to three leading
      spaces) is three or more backticks or three or more tildes. A backtick opener
@@ -188,6 +190,9 @@ Design note: SHA-256 gives collision resistance sufficient for the product's pur
    (`##` or `###`) with up to three leading spaces (four or more is not a heading,
    T-16, U3) or a top-level (not indented) ordered or unordered list item. A heading whose
    title is empty after trimming is not a boundary and does not end a list item (T-17, V7).
+   A top level list item whose title is empty after trimming (a marker and then only
+   white space) is not a boundary either (T-18, W6). It still reads as a list marker for
+   the fence scan.
    Nested and indented list items belong to the enclosing step.
 5. Each step spans from its start line to the line before the next step (or end of
    file).
@@ -199,8 +204,8 @@ Design note: SHA-256 gives collision resistance sufficient for the product's pur
 
 The `revisionId` is a hash of the exact text passed in. A CRLF document and its LF
 twin produce the same step ids, titles, and source line ranges, but different revision
-ids. This is intentional: the revision id tracks the document as stored, not the
-normalised content.
+ids, and so do documents that use U+2028 or U+2029 as line breaks. This is intentional:
+the revision id tracks the document as stored, not the normalised content.
 
 ### Signature
 

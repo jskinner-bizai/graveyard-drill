@@ -116,17 +116,22 @@ describe("V1 (P1-1): the steps in the state belong to the text they were parsed 
     expect(editedResult.history).toHaveLength(1);
   });
 
+  // Changed in T-W28 (W1, W2): the editor text only changes on the import stage, so the
+  // user goes back to it before typing; and a state with no parse has no parsed text, so
+  // selectParsedText gives the empty string and never the editor text.
   it("the review text and the title are the parsed text, not the editor text", () => {
     const s = dispatch(
       initialState,
       { type: "SET_RAW_TEXT", text: lines("# First title", "## One") },
       { type: "SUBMIT_IMPORT" },
+      { type: "RETURN_TO_IMPORT" },
       { type: "SET_RAW_TEXT", text: lines("# Second title", "## One", "## Two") }
     );
+    expect(s.rawText).toBe(lines("# Second title", "## One", "## Two"));
     expect(selectParsedText(s)).toBe(lines("# First title", "## One"));
     expect(selectRunbookTitle(s)).toBe("First title");
-    // A state with no parse reads the editor text.
-    expect(selectParsedText(reduce(initialState, { type: "SET_RAW_TEXT", text: "x" }))).toBe("x");
+    // A state with no parse has no parsed text.
+    expect(selectParsedText(reduce(initialState, { type: "SET_RAW_TEXT", text: "x" }))).toBe("");
   });
 
   it("SUBMIT_IMPORT on the same text keeps the review, and on another text replaces it", () => {

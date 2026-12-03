@@ -37,12 +37,22 @@ export function selectConfirmedLine(rs: ReviewedStep, dep: Dependency): number |
 }
 
 /**
+ * True when the state has a parse and the text it was parsed from (W1). A state object
+ * with a parse and no parsed text, the shape an older reducer produced, is not parsed:
+ * its steps cannot be tied to a text, so nothing runs from them.
+ */
+export function selectHasParse(state: SessionState): boolean {
+  return state.parsed !== null && typeof state.parsedText === "string";
+}
+
+/**
  * The text the parsed steps were made from (US-W1.10). The review screen, its notes, the
- * title and the history entry read this, never a newer text in the editor. A state with
- * no parse, or built without the field, has no other text than rawText.
+ * title and the history entry read this, never a newer text in the editor. A state that
+ * is not parsed has no parsed text, so this is the empty string: nothing falls back to
+ * the editor text (W1).
  */
 export function selectParsedText(state: SessionState): string {
-  return state.parsedText ?? state.rawText;
+  return selectHasParse(state) ? (state.parsedText ?? "") : "";
 }
 
 /**
@@ -82,7 +92,7 @@ export function selectRevisionBar(state: SessionState): string | null {
     const viewed = selectViewedEntry(state);
     if (viewed !== null) return viewed.revisionId;
   }
-  if (state.parsed === null) return null;
+  if (state.parsed === null || !selectHasParse(state)) return null;
   if (state.stage === "import" && selectTextChanged(state)) return null;
   return state.parsed.revisionId;
 }
